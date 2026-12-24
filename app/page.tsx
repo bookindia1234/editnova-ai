@@ -365,7 +365,7 @@ targetH = map[L.shape].h;
     videoRef.current.src = URL.createObjectURL(f);
   };
 
-    const onVideoLoaded = async () => {
+      const onVideoLoaded = async () => {
     const v = videoRef.current;
     if (!v) return;
     const d = isFinite(v.duration) ? v.duration : 0;
@@ -379,30 +379,30 @@ targetH = map[L.shape].h;
     setPast([]);
     setFuture([]);
     setSelectedSeg(-1);
-    setStatusMsg(`Loaded "${videoName}" (${formatTime(d)}). Ready to edit!`);
+    setStatusMsg(`Loaded "${videoName}" (${formatTime(d)}). Generating timeline...`);
 
-    // Extract filmstrip thumbnails for timeline
     try {
-      const temp = document.createElement("video");
-      temp.src = v.src;
-      temp.muted = true;
-      temp.playsInline = true;
-      await new Promise((r) => temp.addEventListener("loadeddata", r, { once: true }));
       const c = document.createElement("canvas");
       c.width = 120;
       c.height = 68;
       const ctx = c.getContext("2d");
       const list: string[] = [];
-      const count = 10;
+      const count = 8;
       for (let i = 0; i < count; i++) {
-        temp.currentTime = Math.min(d - 0.05, (i + 0.5) * (d / count));
-        await new Promise((r) => temp.addEventListener("seeked", r, { once: true }));
-        ctx?.drawImage(temp, 0, 0, c.width, c.height);
-        list.push(c.toDataURL("image/jpeg", 0.7));
+        v.currentTime = Math.min(d - 0.05, (i + 0.5) * (d / count));
+        await new Promise<void>((resolve) => {
+          const done = () => resolve();
+          v.addEventListener("seeked", done, { once: true });
+          setTimeout(done, 400);
+        });
+        ctx?.drawImage(v, 0, 0, c.width, c.height);
+        list.push(c.toDataURL("image/jpeg", 0.65));
       }
       setThumbs(list);
     } catch {}
+
     v.currentTime = 0.01;
+    setStatusMsg(`Loaded "${videoName}" (${formatTime(d)}). Ready to edit!`);
   };
 
   const splitAtPlayhead = () => {
@@ -728,7 +728,7 @@ if (videoFile.size > maxBytes) {
                 />
               </label>
             </div>
-            <div style={{ overflowX: "auto", paddingBottom: 6 }}>
+                        <div style={{ overflowX: "auto", paddingBottom: 6 }}>
               <div
                 onClick={(e) => {
                   if (!duration || !videoRef.current) return;
@@ -739,54 +739,111 @@ if (videoFile.size > maxBytes) {
                 }}
                 style={{
                   position: "relative",
-                  height: 82,
+                  height: 148,
                   width: `${timelineZoom * 100}%`,
                   background: "#090d16",
                   borderRadius: 10,
                   cursor: "pointer",
+                  border: "1px solid #1e293b",
                 }}
               >
-                             {project.segs.map(([a, b], idx) => (
-               <div
-                 key={idx}
-                 style={{
-                   position: "absolute",
-                   top: 6,
-                   height: 44,
-                   left: `${(a / (duration || 1)) * 100}%`,
-                   width: `${((b - a) / (duration || 1)) * 100}%`,
-                   background: "#1e293b",
-                   border: idx === selectedSeg ? "2px solid #f59e0b" : "1px solid #475569",
-                   borderRadius: 8,
-                   overflow: "hidden",
-                   display: "flex",
-                 }}
-               >
-                 {thumbs.map((src, ti) => (
-                   <img
-                     key={ti}
-                     src={src}
-                     alt=""
-                     style={{ width: `${100 / (thumbs.length || 1)}%`, height: "100%", objectFit: "cover", opacity: 0.9 }}
-                   />
-                 ))}
-               </div>
-             ))}
-                {project.overlays.map((ov) => (
-                  <div
-                    key={ov.id}
-                    style={{
-                      position: "absolute",
-                      top: 56,
-                      height: 18,
-                      left: `${(ov.start / (duration || 1)) * 100}%`,
-                      width: "4%",
-                      minWidth: 18,
-                      background: "#a855f7",
-                      borderRadius: 4,
-                    }}
-                  />
-                ))}
+                {/* Track 1: Video Filmstrip */}
+                <div style={{ position: "absolute", top: 6, left: 0, right: 0, height: 46, background: "#0f172a" }}>
+                  {project.segs.map(([a, b], idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        height: 46,
+                        left: `${(a / (duration || 1)) * 100}%`,
+                        width: `${((b - a) / (duration || 1)) * 100}%`,
+                        background: "#1e293b",
+                        border: idx === selectedSeg ? "2px solid #f59e0b" : "1px solid #475569",
+                        borderRadius: 6,
+                        overflow: "hidden",
+                        display: "flex",
+                      }}
+                    >
+                      {thumbs.map((src, ti) => (
+                        <img
+                          key={ti}
+                          src={src}
+                          alt=""
+                          style={{ width: `${100 / (thumbs.length || 1)}%`, height: "100%", objectFit: "cover" }}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Track 2: Memes & Sound Effects */}
+                <div style={{ position: "absolute", top: 58, left: 0, right: 0, height: 24, background: "rgba(168,85,247,0.12)", borderRadius: 4 }}>
+                  <span style={{ position: "absolute", left: 6, top: 4, fontSize: 10, color: "#c084fc", pointerEvents: "none" }}>
+                    + Memes / SFX
+                  </span>
+                  {project.overlays.map((ov) => (
+                    <div
+                      key={ov.id}
+                      style={{
+                        position: "absolute",
+                        top: 2,
+                        height: 20,
+                        left: `${(ov.start / (duration || 1)) * 100}%`,
+                        width: "8%",
+                        minWidth: 40,
+                        background: "#a855f7",
+                        color: "#fff",
+                        fontSize: 10,
+                        fontWeight: 700,
+                        padding: "2px 6px",
+                        borderRadius: 4,
+                        overflow: "hidden",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {memeLib.find((m) => m.id === ov.assetId)?.name || "Meme"}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Track 3: Text & Captions */}
+                <div style={{ position: "absolute", top: 88, left: 0, right: 0, height: 24, background: "rgba(56,189,248,0.12)", borderRadius: 4 }}>
+                  <span style={{ position: "absolute", left: 6, top: 4, fontSize: 10, color: "#38bdf8", pointerEvents: "none" }}>
+                    + Text / Captions
+                  </span>
+                  {project.captions.map((c) => (
+                    <div
+                      key={c.id}
+                      style={{
+                        position: "absolute",
+                        top: 2,
+                        height: 20,
+                        left: `${(c.start / (duration || 1)) * 100}%`,
+                        width: `${Math.max(5, ((c.end - c.start) / (duration || 1)) * 100)}%`,
+                        background: "#0284c7",
+                        color: "#fff",
+                        fontSize: 10,
+                        fontWeight: 700,
+                        padding: "2px 6px",
+                        borderRadius: 4,
+                        overflow: "hidden",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {c.text}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Track 4: Music & Audio */}
+                <div style={{ position: "absolute", top: 118, left: 0, right: 0, height: 22, background: "rgba(16,185,129,0.12)", borderRadius: 4 }}>
+                  <span style={{ position: "absolute", left: 6, top: 3, fontSize: 10, color: "#34d399", pointerEvents: "none" }}>
+                    {musicRef.current?.src ? "♪ Background Music Track" : "+ Music Track"}
+                  </span>
+                </div>
+
+                {/* White Playhead Line */}
                 {duration > 0 && (
                   <div
                     style={{
@@ -794,8 +851,10 @@ if (videoFile.size > maxBytes) {
                       top: 0,
                       bottom: 0,
                       width: 2,
-                      background: "#fff",
+                      background: "#ffffff",
+                      boxShadow: "0 0 6px rgba(255,255,255,0.9)",
                       left: `${(currentTime / duration) * 100}%`,
+                      pointerEvents: "none",
                     }}
                   />
                 )}
