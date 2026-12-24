@@ -63,6 +63,7 @@ export default function EditNovaStudio() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [selectedSeg, setSelectedSeg] = useState<number>(-1);
   const [timelineZoom, setTimelineZoom] = useState<number>(1);
+  const [thumbs, setThumbs] = useState<string[]>([]);
   const [statusMsg, setStatusMsg] = useState<string>("Upload a short clip or a 2-hour YouTube video to begin.");
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
@@ -364,7 +365,7 @@ targetH = map[L.shape].h;
     videoRef.current.src = URL.createObjectURL(f);
   };
 
-  const onVideoLoaded = () => {
+    const onVideoLoaded = async () => {
     const v = videoRef.current;
     if (!v) return;
     const d = isFinite(v.duration) ? v.duration : 0;
@@ -378,14 +379,31 @@ targetH = map[L.shape].h;
     setPast([]);
     setFuture([]);
     setSelectedSeg(-1);
-    v.currentTime = 0.01;
     setStatusMsg(`Loaded "${videoName}" (${formatTime(d)}). Ready to edit!`);
-  };
 
-  const cutRange = (segs: Segment[], a: number, b: number): Segment[] =>
-    segs.flatMap(([s, e]) =>
-      b <= s || a >= e ? [[s, e]] : ([[s, a], [b, e]].filter(([p, q]) => q - p > 0.05) as Segment[])
-    );
+    // Extract filmstrip thumbnails for timeline
+    try {
+      const temp = document.createElement("video");
+      temp.src = v.src;
+      temp.muted = true;
+      temp.playsInline = true;
+      await new Promise((r) => temp.addEventListener("loadeddata", r, { once: true }));
+      const c = document.createElement("canvas");
+      c.width = 120;
+      c.height = 68;
+      const ctx = c.getContext("2d");
+      const list: string[] = [];
+      const count = 10;
+      for (let i = 0; i < count; i++) {
+        temp.currentTime = Math.min(d - 0.05, (i + 0.5) * (d / count));
+        await new Promise((r) => temp.addEventListener("seeked", r, { once: true }));
+        ctx?.drawImage(temp, 0, 0, c.width, c.height);
+        list.push(c.toDataURL("image/jpeg", 0.7));
+      }
+      setThumbs(list);
+    } catch {}
+    v.currentTime = 0.01;
+  };
 
   const splitAtPlayhead = () => {
     const t = videoRef.current?.currentTime || 0;
@@ -721,34 +739,45 @@ if (videoFile.size > maxBytes) {
                 }}
                 style={{
                   position: "relative",
-                  height: 74,
+                  height: 82,
                   width: `${timelineZoom * 100}%`,
                   background: "#090d16",
                   borderRadius: 10,
                   cursor: "pointer",
                 }}
               >
-                {project.segs.map(([a, b], idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      position: "absolute",
-                      top: 8,
-                      height: 30,
-                      left: `${(a / (duration || 1)) * 100}%`,
-                      width: `${((b - a) / (duration || 1)) * 100}%`,
-                      background: idx === selectedSeg ? "#f59e0b" : "#3b82f6",
-                      borderRadius: 6,
-                      borderRight: "2px solid #090d16",
-                    }}
-                  />
-                ))}
+                             {project.segs.map(([a, b], idx) => (
+               <div
+                 key={idx}
+                 style={{
+                   position: "absolute",
+                   top: 6,
+                   height: 44,
+                   left: `${(a / (duration || 1)) * 100}%`,
+                   width: `${((b - a) / (duration || 1)) * 100}%`,
+                   background: "#1e293b",
+                   border: idx === selectedSeg ? "2px solid #f59e0b" : "1px solid #475569",
+                   borderRadius: 8,
+                   overflow: "hidden",
+                   display: "flex",
+                 }}
+               >
+                 {thumbs.map((src, ti) => (
+                   <img
+                     key={ti}
+                     src={src}
+                     alt=""
+                     style={{ width: `${100 / (thumbs.length || 1)}%`, height: "100%", objectFit: "cover", opacity: 0.9 }}
+                   />
+                 ))}
+               </div>
+             ))}
                 {project.overlays.map((ov) => (
                   <div
                     key={ov.id}
                     style={{
                       position: "absolute",
-                      top: 44,
+                      top: 56,
                       height: 18,
                       left: `${(ov.start / (duration || 1)) * 100}%`,
                       width: "4%",
