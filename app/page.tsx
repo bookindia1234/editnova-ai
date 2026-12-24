@@ -468,7 +468,7 @@ targetH = map[L.shape].h;
       const el = document.createElement(kind);
       el.src = url;
       el.preload = "auto";
-      el.playsInline = true;
+      if (el instanceof HTMLVideoElement) el.playsInline = true;
       overlayElsRef.current[id] = el;
       wireOverlayAudio(el);
       return { id, name: f.name.replace(/\.\w+$/, ""), kind, url };
