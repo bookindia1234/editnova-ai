@@ -64,6 +64,10 @@ export default function EditNovaStudio() {
   const [selectedSeg, setSelectedSeg] = useState<number>(-1);
   const [timelineZoom, setTimelineZoom] = useState<number>(1);
   const [thumbs, setThumbs] = useState<string[]>([]);
+    const memeInputRef = useRef<HTMLInputElement | null>(null);
+  const musicInputRef = useRef<HTMLInputElement | null>(null);
+  const capInputRef = useRef<HTMLInputElement | null>(null);
+  const [musicOffset, setMusicOffset] = useState<number>(0);
   const [statusMsg, setStatusMsg] = useState<string>("Upload a short clip or a 2-hour YouTube video to begin.");
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
@@ -718,27 +722,30 @@ if (videoFile.size > maxBytes) {
 
           <div style={{ fontSize: 13, color: "#fbbf24", minHeight: 20 }}>{statusMsg}</div>
 
-          <div style={{ background: "#111827", padding: 12, borderRadius: 14, border: "1px solid #1f2937" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#94a3b8", marginBottom: 8 }}>
+                                      <div style={{ background: "#111827", padding: 12, borderRadius: 14, border: "1px solid #1f2937" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "#94a3b8", marginBottom: 8 }}>
               <span>Timeline ({formatTime(currentTime)} / {formatTime(duration)})</span>
-              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                Zoom
-                <input
-                  type="range"
-                  min={1}
-                  max={10}
-                  step={0.5}
-                  value={timelineZoom}
-                  onChange={(e) => setTimelineZoom(Number(e.target.value))}
-                  style={{ width: 80 }}
-                />
-              </label>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button
+                  onClick={() => setTimelineZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))}
+                  style={{ background: "#1e293b", color: "#fff", border: 0, borderRadius: 6, padding: "2px 8px", fontWeight: 700 }}
+                >
+                  −
+                </button>
+                <span style={{ minWidth: 38, textAlign: "center" }}>{Math.round(timelineZoom * 100)}%</span>
+                <button
+                  onClick={() => setTimelineZoom((z) => Math.min(8, +(z + 0.5).toFixed(1)))}
+                  style={{ background: "#1e293b", color: "#fff", border: 0, borderRadius: 6, padding: "2px 8px", fontWeight: 700 }}
+                >
+                  +
+                </button>
+              </div>
             </div>
-                        <div style={{ overflowX: "auto", paddingBottom: 6 }}>
-                            <div
+
+            <div style={{ overflowX: "auto", paddingBottom: 6 }}>
+              <div
                 onPointerDown={(e) => {
                   if (!duration || !videoRef.current) return;
-                  e.currentTarget.setPointerCapture(e.pointerId);
                   const rect = e.currentTarget.getBoundingClientRect();
                   const t = Math.max(0, Math.min(duration, ((e.clientX - rect.left) / rect.width) * duration));
                   videoRef.current.currentTime = t;
@@ -754,24 +761,23 @@ if (videoFile.size > maxBytes) {
                 }}
                 style={{
                   position: "relative",
-                  height: 148,
+                  height: 168,
                   width: `${timelineZoom * 100}%`,
                   background: "#090d16",
                   borderRadius: 10,
                   cursor: "ew-resize",
-                  touchAction: "none",
+                  touchAction: "pan-x",
                   border: "1px solid #1e293b",
                 }}
               >
-                {/* Track 1: Video Filmstrip */}
-                <div style={{ position: "absolute", top: 6, left: 0, right: 0, height: 46, background: "#0f172a" }}>
+                <div style={{ position: "absolute", top: 8, left: 0, right: 0, height: 48, background: "#0f172a" }}>
                   {project.segs.map(([a, b], idx) => (
                     <div
                       key={idx}
                       style={{
                         position: "absolute",
                         top: 0,
-                        height: 46,
+                        height: 48,
                         left: `${(a / (duration || 1)) * 100}%`,
                         width: `${((b - a) / (duration || 1)) * 100}%`,
                         background: "#1e293b",
@@ -793,58 +799,116 @@ if (videoFile.size > maxBytes) {
                   ))}
                 </div>
 
-                {/* Track 2: Memes & Sound Effects */}
-                <div style={{ position: "absolute", top: 58, left: 0, right: 0, height: 24, background: "rgba(168,85,247,0.12)", borderRadius: 4 }}>
-                  <span style={{ position: "absolute", left: 6, top: 4, fontSize: 10, color: "#c084fc", pointerEvents: "none" }}>
-                    + Memes / SFX
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    memeInputRef.current?.click();
+                  }}
+                  style={{ position: "absolute", top: 62, left: 0, right: 0, height: 28, background: "rgba(168,85,247,0.14)", borderRadius: 6, cursor: "pointer" }}
+                >
+                  <span style={{ position: "absolute", left: 8, top: 6, fontSize: 11, fontWeight: 600, color: "#c084fc" }}>
+                    + Tap to Add Meme / SFX
                   </span>
                   {project.overlays.map((ov) => (
                     <div
                       key={ov.id}
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        (e.currentTarget as any)._startX = e.clientX;
+                        (e.currentTarget as any)._origStart = ov.start;
+                      }}
+                      onPointerMove={(e) => {
+                        if (e.buttons === 0 || !duration) return;
+                        e.stopPropagation();
+                        const parentW = e.currentTarget.parentElement?.getBoundingClientRect().width || 1;
+                        const deltaSec = ((e.clientX - ((e.currentTarget as any)._startX || 0)) / parentW) * duration;
+                        const nextStart = Math.max(0, Math.min(duration - 0.5, ((e.currentTarget as any)._origStart || 0) + deltaSec));
+                        setProject((p) => ({
+                          ...p,
+                          overlays: p.overlays.map((item) => (item.id === ov.id ? { ...item, start: nextStart } : item)),
+                        }));
+                      }}
                       style={{
                         position: "absolute",
                         top: 2,
-                        height: 20,
+                        height: 24,
                         left: `${(ov.start / (duration || 1)) * 100}%`,
-                        width: "8%",
-                        minWidth: 40,
-                        background: "#a855f7",
+                        width: "14%",
+                        minWidth: 54,
+                        background: "#9333ea",
+                        borderLeft: "4px solid #fff",
+                        borderRight: "4px solid #fff",
                         color: "#fff",
                         fontSize: 10,
                         fontWeight: 700,
-                        padding: "2px 6px",
-                        borderRadius: 4,
+                        padding: "4px 6px",
+                        borderRadius: 5,
                         overflow: "hidden",
                         whiteSpace: "nowrap",
+                        cursor: "grab",
+                        touchAction: "none",
                       }}
                     >
                       {memeLib.find((m) => m.id === ov.assetId)?.name || "Meme"}
                     </div>
                   ))}
                 </div>
-
-                {/* Track 3: Text & Captions */}
-                <div style={{ position: "absolute", top: 88, left: 0, right: 0, height: 24, background: "rgba(56,189,248,0.12)", borderRadius: 4 }}>
-                  <span style={{ position: "absolute", left: 6, top: 4, fontSize: 10, color: "#38bdf8", pointerEvents: "none" }}>
-                    + Text / Captions
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    capInputRef.current?.focus();
+                    capInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }}
+                  style={{ position: "absolute", top: 96, left: 0, right: 0, height: 28, background: "rgba(56,189,248,0.14)", borderRadius: 6, cursor: "pointer" }}
+                >
+                  <span style={{ position: "absolute", left: 8, top: 6, fontSize: 11, fontWeight: 600, color: "#38bdf8" }}>
+                    + Tap to Add Text / Caption
                   </span>
                   {project.captions.map((c) => (
                     <div
                       key={c.id}
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        (e.currentTarget as any)._startX = e.clientX;
+                        (e.currentTarget as any)._origStart = c.start;
+                        (e.currentTarget as any)._origEnd = c.end;
+                      }}
+                      onPointerMove={(e) => {
+                        if (e.buttons === 0 || !duration) return;
+                        e.stopPropagation();
+                        const parentW = e.currentTarget.parentElement?.getBoundingClientRect().width || 1;
+                        const deltaSec = ((e.clientX - ((e.currentTarget as any)._startX || 0)) / parentW) * duration;
+                        const len = ((e.currentTarget as any)._origEnd || 2) - ((e.currentTarget as any)._origStart || 0);
+                        const nextStart = Math.max(0, Math.min(duration - len, ((e.currentTarget as any)._origStart || 0) + deltaSec));
+                        setProject((p) => ({
+                          ...p,
+                          captions: p.captions.map((item) =>
+                            item.id === c.id ? { ...item, start: nextStart, end: nextStart + len } : item
+                          ),
+                        }));
+                      }}
                       style={{
                         position: "absolute",
                         top: 2,
-                        height: 20,
+                        height: 24,
                         left: `${(c.start / (duration || 1)) * 100}%`,
-                        width: `${Math.max(5, ((c.end - c.start) / (duration || 1)) * 100)}%`,
+                        width: `${Math.max(8, ((c.end - c.start) / (duration || 1)) * 100)}%`,
                         background: "#0284c7",
+                        borderLeft: "4px solid #fff",
+                        borderRight: "4px solid #fff",
                         color: "#fff",
                         fontSize: 10,
                         fontWeight: 700,
-                        padding: "2px 6px",
-                        borderRadius: 4,
+                        padding: "4px 6px",
+                        borderRadius: 5,
                         overflow: "hidden",
                         whiteSpace: "nowrap",
+                        cursor: "grab",
+                        touchAction: "none",
                       }}
                     >
                       {c.text}
@@ -852,14 +916,55 @@ if (videoFile.size > maxBytes) {
                   ))}
                 </div>
 
-                {/* Track 4: Music & Audio */}
-                <div style={{ position: "absolute", top: 118, left: 0, right: 0, height: 22, background: "rgba(16,185,129,0.12)", borderRadius: 4 }}>
-                  <span style={{ position: "absolute", left: 6, top: 3, fontSize: 10, color: "#34d399", pointerEvents: "none" }}>
-                    {musicRef.current?.src ? "♪ Background Music Track" : "+ Music Track"}
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    musicInputRef.current?.click();
+                  }}
+                  style={{ position: "absolute", top: 130, left: 0, right: 0, height: 28, background: "rgba(16,185,129,0.14)", borderRadius: 6, cursor: "pointer" }}
+                >
+                  <span style={{ position: "absolute", left: 8, top: 6, fontSize: 11, fontWeight: 600, color: "#34d399" }}>
+                    + Tap to Add Background Music
                   </span>
+                  {musicRef.current?.src && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        (e.currentTarget as any)._startX = e.clientX;
+                        (e.currentTarget as any)._origOff = musicOffset;
+                      }}
+                      onPointerMove={(e) => {
+                        if (e.buttons === 0 || !duration) return;
+                        e.stopPropagation();
+                        const parentW = e.currentTarget.parentElement?.getBoundingClientRect().width || 1;
+                        const deltaSec = ((e.clientX - ((e.currentTarget as any)._startX || 0)) / parentW) * duration;
+                        setMusicOffset(Math.max(0, Math.min(duration - 1, ((e.currentTarget as any)._origOff || 0) + deltaSec)));
+                      }}
+                      style={{
+                        position: "absolute",
+                        top: 2,
+                        height: 24,
+                        left: `${(musicOffset / (duration || 1)) * 100}%`,
+                        right: 0,
+                        background: "#059669",
+                        borderLeft: "4px solid #fff",
+                        borderRight: "4px solid #fff",
+                        color: "#fff",
+                        fontSize: 10,
+                        fontWeight: 700,
+                        padding: "4px 8px",
+                        borderRadius: 5,
+                        cursor: "grab",
+                        touchAction: "none",
+                      }}
+                    >
+                      ♪ Background Music
+                    </div>
+                  )}
                 </div>
 
-                {/* White Playhead Line */}
                 {duration > 0 && (
                   <div
                     style={{
@@ -868,14 +973,29 @@ if (videoFile.size > maxBytes) {
                       bottom: 0,
                       width: 2,
                       background: "#ffffff",
-                      boxShadow: "0 0 6px rgba(255,255,255,0.9)",
+                      boxShadow: "0 0 8px rgba(255,255,255,0.9)",
                       left: `${(currentTime / duration) * 100}%`,
                       pointerEvents: "none",
                     }}
-                  />
+                  >
+                    <div style={{ position: "absolute", top: -2, left: -5, width: 12, height: 12, borderRadius: "50%", background: "#ffffff" }} />
+                  </div>
                 )}
               </div>
             </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+              <button onClick={splitAtPlayhead} style={btnStyle("#1e293b", "#fff")}>
+                <Scissors size={15} /> Split
+              </button>
+              <button onClick={deleteSelected} style={btnStyle("#1e293b", "#f87171")}>
+                <Trash2 size={15} /> Delete Part
+              </button>
+              <button onClick={removeSilences} style={btnStyle("#1e293b", "#38bdf8")}>
+                <Mic size={15} /> Remove Pauses
+              </button>
+            </div>
+          </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
               <button onClick={splitAtPlayhead} style={btnStyle("#1e293b", "#fff")}>
