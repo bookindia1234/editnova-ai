@@ -411,9 +411,11 @@ targetH = map[L.shape].h;
 
   const removeSilences = async () => {
     if (!videoFile) return setStatusMsg("Upload a video first.");
-    if (videoFile.size > 450 * 1024 * 1024) {
-      return setStatusMsg("For files over 450MB, use AI Director or manual split to protect browser RAM.");
-    }
+    const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const maxBytes = (isMobile ? 120 : 450) * 1024 * 1024;
+if (videoFile.size > maxBytes) {
+  return setStatusMsg(`File exceeds ${isMobile ? "120MB" : "450MB"} phone RAM limit. Use Split or AI cuts for large files.`);
+}
     setStatusMsg("Analyzing audio waveform for silent pauses...");
     try {
       const ac = new AudioContext();
@@ -621,17 +623,18 @@ targetH = map[L.shape].h;
       setStatusMsg("Export complete! Download your watermark-free video below.");
     };
 
-    recorder.start();
-    await v.play();
-    setIsPlaying(true);
+      recorder.start();
+  await v.play();
+  setIsPlaying(true);
 
-    const watchEnd = setInterval(() => {
-      if (v.paused) {
-        clearInterval(watchEnd);
-        if (recorder.state !== "inactive") recorder.stop();
-      }
-    }, 250);
-  };
+  const watchEnd = setInterval(() => {
+    const lastEnd = project.segs[project.segs.length - 1]?.[1] || duration;
+    if (v.ended || (v.paused && v.currentTime >= lastEnd - 0.15)) {
+      clearInterval(watchEnd);
+      if (recorder.state !== "inactive") recorder.stop();
+    }
+  }, 250);
+};
 
   const formatTime = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -683,10 +686,10 @@ targetH = map[L.shape].h;
               <Download size={16} /> {isExporting ? "Exporting..." : "Export Video"}
             </button>
             {exportUrl && (
-              <a href={exportUrl} download={`editnova_${Date.now()}.mp4`} style={{ ...btnStyle("#10b981", "#000"), textDecoration: "none" }}>
-                Save MP4
-              </a>
-            )}
+  <a href={exportUrl} download={`editnova_${Date.now()}.webm`} style={{ ...btnStyle("#10b981", "#000"), textDecoration: "none" }}>
+    Save Video
+      </a>
+    )}
           </div>
 
           <div style={{ fontSize: 13, color: "#fbbf24", minHeight: 20 }}>{statusMsg}</div>
