@@ -1008,7 +1008,6 @@ if (videoFile.size > maxBytes) {
                 <Mic size={15} /> Remove Pauses
               </button>
             </div>
-          </div>
         </section>
 
         <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
