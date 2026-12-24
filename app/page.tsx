@@ -197,9 +197,11 @@ export default function EditNovaStudio() {
 targetW = map[L.shape].w;
 targetH = map[L.shape].h;
         }
-        const scaleCap = Math.min(1, 1920 / Math.max(targetW, targetH));
+                const dpr = Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
+        const scaleCap = Math.min(dpr, 2160 / Math.max(targetW, targetH));
         targetW = Math.round((targetW * scaleCap) / 2) * 2;
         targetH = Math.round((targetH * scaleCap) / 2) * 2;
+        
         if (c.width !== targetW || c.height !== targetH) {
           c.width = targetW;
           c.height = targetH;
@@ -733,13 +735,22 @@ if (videoFile.size > maxBytes) {
               </label>
             </div>
                         <div style={{ overflowX: "auto", paddingBottom: 6 }}>
-              <div
-                onClick={(e) => {
+                            <div
+                onPointerDown={(e) => {
                   if (!duration || !videoRef.current) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const t = ((e.clientX - rect.left) / rect.width) * duration;
+                  const t = Math.max(0, Math.min(duration, ((e.clientX - rect.left) / rect.width) * duration));
                   videoRef.current.currentTime = t;
+                  setCurrentTime(t);
                   setSelectedSeg(project.segs.findIndex(([a, b]) => t >= a && t <= b));
+                }}
+                onPointerMove={(e) => {
+                  if (e.buttons === 0 || !duration || !videoRef.current) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const t = Math.max(0, Math.min(duration, ((e.clientX - rect.left) / rect.width) * duration));
+                  videoRef.current.currentTime = t;
+                  setCurrentTime(t);
                 }}
                 style={{
                   position: "relative",
@@ -747,7 +758,8 @@ if (videoFile.size > maxBytes) {
                   width: `${timelineZoom * 100}%`,
                   background: "#090d16",
                   borderRadius: 10,
-                  cursor: "pointer",
+                  cursor: "ew-resize",
+                  touchAction: "none",
                   border: "1px solid #1e293b",
                 }}
               >
