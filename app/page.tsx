@@ -188,12 +188,13 @@ export default function EditNovaStudio() {
         let targetW = v.videoWidth || 1280;
         let targetH = v.videoHeight || 720;
         if (L.shape !== "original") {
-          const map: Record<string, [number, number]> = {
-            "9:16":,
-            "1:1":,
-            "16:9":,
-          };
-          [targetW, targetH] = map[L.shape];
+          const map: Record<string, { w: number; h: number }> = {
+  "9:16": { w: 720, h: 1280 },
+  "1:1": { w: 1080, h: 1080 },
+  "16:9": { w: 1920, h: 1080 },
+};
+targetW = map[L.shape].w;
+targetH = map[L.shape].h;
         }
         const scaleCap = Math.min(1, 1920 / Math.max(targetW, targetH));
         targetW = Math.round((targetW * scaleCap) / 2) * 2;
