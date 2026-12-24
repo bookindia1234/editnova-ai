@@ -1043,7 +1043,7 @@ if (videoFile.size > maxBytes) {
             <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
               <Film size={16} color="#a855f7" /> Meme Videos & Sound Effects
             </div>
-            <input type="file" accept="video/*,audio/*" multiple onChange={handleMemeUpload} style={{ fontSize: 12 }} />
+            <input ref={memeInputRef} type="file" accept="video/*,audio/*" multiple onChange={handleMemeUpload} style={{ fontSize: 12 }} />
             {memeLib.length > 0 && (
               <>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -1088,7 +1088,7 @@ if (videoFile.size > maxBytes) {
               <Type size={16} color="#38bdf8" /> Captions & Titles
             </div>
             <input
-              type="text"
+              ref={capInputRef}
               value={capText}
               onChange={(e) => setCapText(e.target.value)}
               placeholder="Enter caption text..."
@@ -1171,7 +1171,7 @@ if (videoFile.size > maxBytes) {
             <label style={{ fontSize: 12, color: "#94a3b8" }}>
               Background Music:
               <input
-                type="file"
+                ref={musicInputRef}
                 accept="audio/*"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
