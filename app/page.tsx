@@ -404,7 +404,11 @@ targetH = map[L.shape].h;
     v.currentTime = 0.01;
     setStatusMsg(`Loaded "${videoName}" (${formatTime(d)}). Ready to edit!`);
   };
-
+  const cutRange = (segs: Segment[], a: number, b: number): Segment[] =>
+    segs.flatMap(([s, e]) =>
+      b <= s || a >= e ? [[s, e]] : ([[s, a], [b, e]].filter(([p, q]) => q - p > 0.05) as Segment[])
+    );
+  
   const splitAtPlayhead = () => {
     const t = videoRef.current?.currentTime || 0;
     const idx = project.segs.findIndex(([a, b]) => t > a + 0.1 && t < b - 0.1);
