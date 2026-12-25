@@ -1,0 +1,76 @@
+export type TransitionType = "none" | "fade" | "slide-left" | "slide-up" | "zoom" | "zoom-out" | "circle";
+
+export type Segment = {
+  id: string;
+  start: number;
+  end: number;
+  transition: TransitionType;
+  isTeaser?: boolean;
+};
+
+export type FontStyle = "impact" | "modern" | "serif" | "handwritten" | "mono" | "neon";
+
+export type CaptionItem = {
+  id: string;
+  text: string;
+  start: number;
+  end: number;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  font: FontStyle;
+  color: string;
+  bgColor: string;
+  anim: "none" | "pop" | "fade" | "slide";
+};
+
+export type MemeAsset = {
+  id: string;
+  name: string;
+  kind: "video" | "audio" | "builtin-sfx";
+  url: string;
+};
+
+export type OverlayItem = {
+  id: string;
+  assetId: string;
+  start: number;
+  end: number;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  mode: "visual" | "audio-only";
+  chromaKey: boolean;
+};
+
+export type MusicItem = {
+  id: string;
+  name: string;
+  url: string;
+  start: number;
+  end: number;
+};
+
+export type LookState = {
+  shape: "original" | "9:16" | "1:1" | "16:9";
+  speed: number;
+  voiceVol: number;
+  musicVol: number;
+  brightness: number;
+  contrast: number;
+  saturate: number;
+  zoom: number;
+  progressBar: boolean;
+  enhanceVoice: boolean;
+};
+
+export type ProjectState = {
+  mode: "video" | "photo-reel";
+  look: LookState;
+  segs: Segment[];
+  captions: CaptionItem[];
+  overlays: OverlayItem[];
+  music: MusicItem[];
+};
