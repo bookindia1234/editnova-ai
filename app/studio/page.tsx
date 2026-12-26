@@ -3,14 +3,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Play, Pause, Undo2, Redo2, Download, Upload, Scissors, Trash2,
-  Type, Film, Music, Mic, Save
+  Scissors, Music, Type, Sliders, Sparkles, Maximize2, Palette,
+  Play, Pause, Undo2, Redo2, Upload
 } from "lucide-react";
 import { FontStyle, LookState, MemeAsset, ProjectState, TransitionType } from "@/app/types";
 import PreviewStage from "@/components/PreviewStage";
 import MultiTrackTimeline from "@/components/MultiTrackTimeline";
 import { BUILTIN_SFX, playBuiltinSfx } from "@/utils/sfxEngine";
-import { getUserUsage, recordVideoExport, saveProjectLocal } from "@/utils/projectStore";
+import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
@@ -26,8 +26,18 @@ const DEFAULT_LOOK: LookState = {
 };
 
 const TRANSITIONS: Array<TransitionType> = ["none", "fade", "slide-left", "slide-up", "zoom", "zoom-out", "circle"];
+const QUALITIES: Array<"480p" | "720p" | "1080p"> = ["480p", "720p", "1080p"];
 
-export default function MultiTrackStudioPage() {
+const FILTERS = [
+  { name: "None", bg: "#333", b: 100, c: 100, s: 100 },
+  { name: "Fresh", bg: "#14639e", b: 106, c: 105, s: 118 },
+  { name: "Clear", bg: "#0f559a", b: 110, c: 112, s: 105 },
+  { name: "Warm", bg: "#7a4a2a", b: 104, c: 108, s: 122 },
+  { name: "Film", bg: "#46606e", b: 96, c: 118, s: 88 },
+  { name: "Mood", bg: "#4a4636", b: 90, c: 122, s: 75 },
+];
+
+export default function NativeStudioPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -42,8 +52,7 @@ export default function MultiTrackStudioPage() {
   const playedSfxRef = useRef<Set<string>>(new Set());
 
   const [usage, setUsage] = useState(getUserUsage());
-  const [projectId] = useState(() => `proj_${Date.now()}`);
-  const [projectName, setProjectName] = useState("Studio Edit");
+  const [qualityIdx, setQualityIdx] = useState(1);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -51,8 +60,8 @@ export default function MultiTrackStudioPage() {
   const [thumbs, setThumbs] = useState<Array<string>>([]);
   const [selectedSegId, setSelectedSegId] = useState<string | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<{ type: "caption" | "overlay"; id: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<"text" | "meme" | "audio">("text");
-  const [status, setStatus] = useState("Tap + Video at the top right to start.");
+  const [tab, setTab] = useState<"Trim" | "Music" | "Text" | "Adjust" | "Filter" | "Frame" | "AI">("Trim");
+  const [status, setStatus] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
 
@@ -71,18 +80,22 @@ export default function MultiTrackStudioPage() {
     BUILTIN_SFX.map((s) => ({ id: s.id, name: s.name, kind: "builtin-sfx", url: "" }))
   );
   const [selectedMemeId, setSelectedMemeId] = useState(BUILTIN_SFX[0].id);
-  const [memeChroma, setMemeChroma] = useState(false);
 
   const [capText, setCapText] = useState("");
-  const [capFont, setCapFont] = useState<FontStyle>("impact");
   const [capColor, setCapColor] = useState("#ffffff");
-  const [capBg, setCapBg] = useState("");
-  const [capAnim, setCapAnim] = useState<"none" | "pop" | "fade" | "slide">("pop");
+  const [capFont, setCapFont] = useState<FontStyle>("impact");
+
+  const [adjustKey, setAdjustKey] = useState<"brightness" | "contrast" | "saturate" | "zoom">("brightness");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
 
   useEffect(() => {
     setUsage(getUserUsage());
   }, []);
-    const pushHistory = (curr: ProjectState) => {
+
+  const fmt = (s: number) =>
+    `${Math.floor(s / 60).toString().padStart(2, "0")}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
+  const pushHistory = (curr: ProjectState) => {
     setPast((p) => [...p.slice(-20), JSON.stringify(curr)]);
     setFuture([]);
   };
@@ -157,14 +170,12 @@ export default function MultiTrackStudioPage() {
     musicRef.current?.pause();
     Object.values(overlayElsRef.current).forEach((el) => el.pause());
     setIsPlaying(false);
-    if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
-    }
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
   };
 
   const togglePlay = async () => {
     const v = videoRef.current;
-    if (!v || !duration) return setStatus("Upload a video first.");
+    if (!v || !duration) return setStatus("Tap + Video to upload");
     if (!v.paused) return stopPlayback();
     initAudio();
     if (v.currentTime >= duration - 0.15) v.currentTime = project.segs[0]?.start || 0;
@@ -176,17 +187,15 @@ export default function MultiTrackStudioPage() {
       await v.play();
       setIsPlaying(true);
     } catch {
-      setStatus("Tap Play again to start video.");
+      setStatus("Tap Play again");
     }
   };
-
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     const v = videoRef.current;
     if (!f || !v) return;
     stopPlayback();
     setVideoFile(f);
-    setProjectName(f.name.replace(/\.\w+$/, ""));
     setExportUrl(null);
     v.src = URL.createObjectURL(f);
     v.load();
@@ -197,7 +206,7 @@ export default function MultiTrackStudioPage() {
     if (!v) return;
     const d = isFinite(v.duration) ? v.duration : 0;
     if (d > usage.limits.maxDurationSec) {
-      setStatus(`Your ${usage.limits.name} plan allows up to ${Math.round(usage.limits.maxDurationSec / 60)} min videos.`);
+      setStatus(`Max ${Math.round(usage.limits.maxDurationSec / 60)}m on ${usage.limits.name}`);
       return;
     }
     setDuration(d);
@@ -229,47 +238,29 @@ export default function MultiTrackStudioPage() {
     v.pause();
     v.currentTime = 0;
     setIsPlaying(false);
-    setStatus(`Loaded (${Math.round(d)}s)`);
+    setStatus("");
   };
 
   const splitAtPlayhead = () => {
     const idx = project.segs.findIndex((s) => currentTime > s.start + 0.15 && currentTime < s.end - 0.15);
-    if (idx < 0) return setStatus("Scrub playhead inside a clip to split.");
+    if (idx < 0) return setStatus("Move playhead inside clip");
     pushHistory(project);
     const target = project.segs[idx];
     const next = [...project.segs];
-    next.splice(
-      idx,
-      1,
-      { ...target, end: currentTime },
-      { id: `seg_${Date.now()}`, start: currentTime, end: target.end, transition: "none" }
-    );
+    next.splice(idx, 1, { ...target, end: currentTime }, { id: `seg_${Date.now()}`, start: currentTime, end: target.end, transition: "none" });
     setProject({ ...project, segs: next });
   };
 
   const deleteSelectedClip = () => {
-    if (!selectedSegId || project.segs.length < 2) return setStatus("Tap a split clip on the timeline first.");
+    if (!selectedSegId || project.segs.length < 2) return setStatus("Select a split clip");
     pushHistory(project);
     setProject({ ...project, segs: project.segs.filter((s) => s.id !== selectedSegId) });
     setSelectedSegId(null);
   };
 
-  const cycleTransition = (segId: string) => {
-    pushHistory(project);
-    setProject({
-      ...project,
-      segs: project.segs.map((s) => {
-        if (s.id !== segId) return s;
-        const nextT = TRANSITIONS[(TRANSITIONS.indexOf(s.transition) + 1) % TRANSITIONS.length];
-        setStatus(`Transition: ${nextT.toUpperCase()}`);
-        return { ...s, transition: nextT };
-      }),
-    });
-  };
-
   const removeSilences = async () => {
-    if (!videoFile) return setStatus("Upload a video first.");
-    setStatus("Scanning audio for pauses...");
+    if (!videoFile) return setStatus("Upload a video first");
+    setStatus("Cutting pauses...");
     try {
       const ac = new AudioContext();
       const buf = await ac.decodeAudioData(await videoFile.arrayBuffer());
@@ -295,30 +286,74 @@ export default function MultiTrackStudioPage() {
           st = null;
         }
       });
-      if (!gaps.length) return setStatus("No silent pauses found!");
+      if (!gaps.length) return setStatus("No pauses found");
       pushHistory(project);
       let segs = [...project.segs];
       gaps.forEach(([a, b]) => {
         segs = segs.flatMap((s) =>
           b <= s.start || a >= s.end
             ? [s]
-            : [
-                { ...s, end: a },
-                { id: `seg_${Date.now()}_${Math.random()}`, start: b, end: s.end, transition: "none" as TransitionType },
-              ].filter((x) => x.end - x.start > 0.08)
+            : [{ ...s, end: a }, { id: `seg_${Date.now()}_${Math.random()}`, start: b, end: s.end, transition: "none" as TransitionType }].filter((x) => x.end - x.start > 0.08)
         );
       });
       setProject({ ...project, segs });
-      setStatus(`Removed ${gaps.length} pause(s)!`);
+      setStatus(`Cut ${gaps.length} pauses`);
     } catch {
-      setStatus("Could not analyze audio.");
+      setStatus("Could not scan audio");
     }
   };
 
-  const exportVideo = async () => {
+  const runAiEdit = async (customPrompt?: string) => {
+    const q = (customPrompt || aiPrompt).trim();
+    if (!q || !duration) return setStatus("Upload video & type edit");
+    const cost = /everything|viral|full/i.test(q) ? 10 : /hook|short|zoom/i.test(q) ? 5 : 2;
+    if (!spendAiCredits(cost)) return setStatus(`Needs ${cost} AI Credits`);
+    setUsage(getUserUsage());
+    setAiLoading(true);
+    setStatus("AI editing...");
+    try {
+      const res = await fetch("/api/ai-edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI failed");
+      pushHistory(project);
+      const nextCaps = Array.isArray(data.captions) && data.captions.length
+        ? data.captions.map((c: any, idx: number) => ({
+            id: `ai_${Date.now()}_${idx}`,
+            text: String(c.text || ""),
+            start: Number(c.start || 0),
+            end: Number(c.end || Math.min(duration, 4)),
+            x: 0.5,
+            y: 0.8,
+            scale: 1,
+            rotation: 0,
+            font: "impact" as FontStyle,
+            color: c.color || "#ffe27a",
+            bgColor: "#000000",
+            anim: "pop" as const,
+          }))
+        : project.captions;
+      setProject({
+        ...project,
+        look: { ...project.look, ...(data.look || {}), enhanceVoice: data.enhanceVoice ?? project.look.enhanceVoice },
+        captions: nextCaps,
+      });
+      if (data.removeSilences) await removeSilences();
+      setStatus(data.note || "Done");
+    } catch (e: any) {
+      setStatus(e.message || "AI error");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleSaveExport = async () => {
     const c = canvasRef.current;
     const v = videoRef.current;
-    if (!c || !v || !duration || exporting) return;
+    if (!c || !v || !duration || exporting) return setStatus("Upload a video first");
     if (!usage.canExport) {
       window.location.href = "/pricing";
       return;
@@ -327,8 +362,7 @@ export default function MultiTrackStudioPage() {
     stopPlayback();
     setExporting(true);
     setExportUrl(null);
-    setStatus("Exporting video...");
-
+    setStatus("Saving video...");
     v.currentTime = project.segs[0]?.start || 0;
     await new Promise((r) => setTimeout(r, 300));
 
@@ -347,55 +381,42 @@ export default function MultiTrackStudioPage() {
       setExporting(false);
       recordVideoExport();
       setUsage(getUserUsage());
-      setStatus("Export complete!");
+      setStatus("Ready to download");
     };
-
     rec.start();
     await v.play();
     setIsPlaying(true);
   };
-
-  const selectedCap = selectedLayer?.type === "caption" ? project.captions.find((c) => c.id === selectedLayer.id) : null;
-  const selectedOv = selectedLayer?.type === "overlay" ? project.overlays.find((o) => o.id === selectedLayer.id) : null;
-
   return (
-    <div style={{ minHeight: "100vh", background: "radial-gradient(circle at top, #111827 0%, #05070c 65%)", color: "#f8fafc", padding: "12px 14px" }}>
-      <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
-        {/* Clean Modern Single-Row Top Bar */}
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, background: "rgba(15, 23, 42, 0.65)", backdropFilter: "blur(16px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: "8px 12px" }}>
-          <Link href="/dashboard" style={{ color: "#cbd5e1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700 }}>
-            <ArrowLeft size={16} /> Back
-          </Link>
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            <label style={{ ...iconBtn, borderColor: "rgba(245,158,11,0.5)", color: "#fbbf24" }}>
-              <Upload size={14} /> + Video
-              <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
-            </label>
-            <button onClick={undo} disabled={!past.length} style={iconBtn}><Undo2 size={14} /></button>
-            <button onClick={redo} disabled={!future.length} style={iconBtn}><Redo2 size={14} /></button>
-            <button
-              onClick={async () => {
-                await saveProjectLocal({ id: projectId, name: projectName, updatedAt: Date.now(), project });
-                setStatus("Saved!");
-              }}
-              style={iconBtn}
-            >
-              <Save size={14} />
-            </button>
-            <button onClick={exportVideo} disabled={exporting} style={{ background: "linear-gradient(135deg, #f59e0b, #ea580c)", color: "#000", border: 0, borderRadius: 10, padding: "8px 12px", fontWeight: 900, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}>
-              <Download size={14} /> {exporting ? "..." : "Export"}
-            </button>
-          </div>
-        </header>
+    <div style={{ width: "100%", maxWidth: 460, height: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflow: "hidden" }}>
+      <style>{`
+        @keyframes up { from { transform: translateY(32px); opacity: 0; } }
+        .en-panel { animation: up .22s ease-out; }
+      `}</style>
 
-        {exportUrl && (
-          <a href={exportUrl} download={`${projectName}_${Date.now()}.webm`} style={{ background: "#10b981", color: "#000", textDecoration: "none", borderRadius: 10, padding: "10px", fontWeight: 900, fontSize: 13, textAlign: "center" }}>
-            Download Exported Video
-          </a>
-        )}
+      {/* Top Bar: Cancel | Quality ▾ | Save */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 18px" }}>
+        <Link href="/dashboard" style={{ textDecoration: "none", color: "#fff", fontSize: 13, minHeight: 40, display: "inline-flex", alignItems: "center", background: "#2b2b2b", borderRadius: 22, padding: "0 16px", fontWeight: 600 }}>
+          Cancel
+        </Link>
+        <button
+          onClick={() => setQualityIdx((q) => (q + 1) % QUALITIES.length)}
+          style={{ minHeight: 40, border: 0, background: "none", color: "#ddd", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+        >
+          {QUALITIES[qualityIdx]} ▾
+        </button>
+        <button
+          onClick={handleSaveExport}
+          disabled={exporting}
+          style={{ border: 0, minHeight: 40, background: "#ffb300", color: "#000", fontWeight: 700, fontSize: 13, borderRadius: 22, padding: "0 22px", cursor: "pointer" }}
+        >
+          {exporting ? "Saving..." : "Save"}
+        </button>
+      </div>
 
-        {/* Sticky Video Preview (Stays Visible While Scrubbing Timeline) */}
-        <div style={{ position: "sticky", top: 6, zIndex: 20, background: "#05070c", borderRadius: 18 }}>
+      {/* Video Screen Stage */}
+      <div style={{ flex: 1, minHeight: 0, margin: "0 18px", background: "#1a1a1a", borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
+        {duration > 0 ? (
           <PreviewStage
             videoRef={videoRef}
             overlayElsRef={overlayElsRef}
@@ -416,270 +437,92 @@ export default function MultiTrackStudioPage() {
             onTimeUpdate={setCurrentTime}
             onStopPlayback={stopPlayback}
           />
-        </div>
+        ) : (
+          <label style={{ background: "#2b2b2b", padding: "14px 22px", borderRadius: 24, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <Upload size={16} color="#ffb300" /> + Select video
+            <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
+          </label>
+        )}
 
-        {(selectedCap || selectedOv) && (
-          <div style={{ background: "rgba(15, 23, 42, 0.7)", backdropFilter: "blur(12px)", border: "1px solid #f59e0b", borderRadius: 12, padding: "8px 12px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 12 }}>
-            <strong style={{ color: "#f59e0b" }}>{selectedCap ? "Text:" : "Meme:"}</strong>
-            <label>
-              Size:
-              <input
-                type="range"
-                min={0.5}
-                max={2.5}
-                step={0.1}
-                value={selectedCap ? selectedCap.scale : selectedOv!.scale}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setProject((p) => ({
-                    ...p,
-                    captions: selectedCap ? p.captions.map((c) => (c.id === selectedCap.id ? { ...c, scale: val } : c)) : p.captions,
-                    overlays: selectedOv ? p.overlays.map((o) => (o.id === selectedOv.id ? { ...o, scale: val } : o)) : p.overlays,
-                  }));
-                }}
-              />
-            </label>
-            <label>
-              Rotate:
-              <input
-                type="range"
-                min={-45}
-                max={45}
-                step={5}
-                value={selectedCap ? selectedCap.rotation : selectedOv!.rotation}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setProject((p) => ({
-                    ...p,
-                    captions: selectedCap ? p.captions.map((c) => (c.id === selectedCap.id ? { ...c, rotation: val } : c)) : p.captions,
-                    overlays: selectedOv ? p.overlays.map((o) => (o.id === selectedOv.id ? { ...o, rotation: val } : o)) : p.overlays,
-                  }));
-                }}
-              />
-            </label>
-            <button
-              onClick={() => {
+        {exportUrl && (
+          <a href={exportUrl} download={`editnova_${Date.now()}.webm`} style={{ position: "absolute", bottom: 12, background: "#ffb300", color: "#000", textDecoration: "none", padding: "10px 20px", borderRadius: 22, fontWeight: 700, fontSize: 13 }}>
+            Download video
+          </a>
+        )}
+      </div>
+
+      {/* Transport Row: 00:00 / 00:00 | ▶ | ↶ ↷ */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 20px", fontSize: 13, color: "#ddd" }}>
+        <span>{fmt(currentTime)} / {fmt(duration)}</span>
+        <button onClick={togglePlay} aria-label="Play" style={{ border: 0, background: "none", color: "#fff", minHeight: 44, cursor: "pointer" }}>
+          {isPlaying ? <Pause size={22} /> : <Play size={22} />}
+        </button>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <label style={{ cursor: "pointer", padding: 6 }} title="Change video">
+            <Upload size={17} color="#aaa" />
+            <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
+          </label>
+          <button onClick={undo} disabled={!past.length} style={{ border: 0, background: "none", color: past.length ? "#fff" : "#555", minHeight: 44, cursor: "pointer" }}>
+            <Undo2 size={20} />
+          </button>
+          <button onClick={redo} disabled={!future.length} style={{ border: 0, background: "none", color: future.length ? "#fff" : "#555", minHeight: 44, cursor: "pointer" }}>
+            <Redo2 size={20} />
+          </button>
+        </div>
+      </div>
+      {/* 270px Bottom Drawer */}
+      <div style={{ height: 275, background: "#1d1d1d", display: "flex", flexDirection: "column", justifyContent: "space-between", paddingTop: 12 }}>
+        {status && <div style={{ textAlign: "center", fontSize: 11, color: "#ffb300", marginBottom: 2 }}>{status}</div>}
+
+        {tab === "Trim" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 12px" }}>
+            <MultiTrackTimeline
+              project={project}
+              duration={duration}
+              currentTime={currentTime}
+              thumbs={thumbs}
+              memeLib={memeLib}
+              selectedSegId={selectedSegId}
+              onSelectSeg={setSelectedSegId}
+              onCycleTransition={(segId) => {
+                pushHistory(project);
+                setProject({
+                  ...project,
+                  segs: project.segs.map((s) =>
+                    s.id === segId ? { ...s, transition: TRANSITIONS[(TRANSITIONS.indexOf(s.transition) + 1) % TRANSITIONS.length] } : s
+                  ),
+                });
+              }}
+              onScrub={(t) => {
+                if (videoRef.current) videoRef.current.currentTime = t;
+                setCurrentTime(t);
+              }}
+              onUpdateClipTime={(kind, id, newStart, newEnd) => {
                 setProject((p) => ({
                   ...p,
-                  captions: selectedCap ? p.captions.filter((c) => c.id !== selectedCap.id) : p.captions,
-                  overlays: selectedOv ? p.overlays.filter((o) => o.id !== selectedOv.id) : p.overlays,
+                  captions: kind === "caption" ? p.captions.map((c) => (c.id === id ? { ...c, start: newStart, end: newEnd } : c)) : p.captions,
+                  overlays: kind === "overlay" ? p.overlays.map((o) => (o.id === id ? { ...o, start: newStart, end: newEnd } : o)) : p.overlays,
+                  music: kind === "music" ? p.music.map((m) => (m.id === id ? { ...m, start: newStart, end: newEnd } : m)) : p.music,
                 }));
-                setSelectedLayer(null);
               }}
-              style={{ background: "#ef4444", color: "#fff", border: 0, borderRadius: 6, padding: "4px 10px", fontWeight: 700, cursor: "pointer" }}
-            >
-              Delete
-            </button>
+              onTapAddTrack={(kind) => setTab(kind === "caption" ? "Text" : "Music")}
+            />
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              <button onClick={splitAtPlayhead} style={tileBtn}>Split</button>
+              <button onClick={removeSilences} style={tileBtn}>Cut pauses</button>
+              <button onClick={deleteSelectedClip} style={tileBtn}>Delete</button>
+            </div>
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <button onClick={togglePlay} style={{ ...iconBtn, background: "#f8fafc", color: "#000", border: 0 }}>
-            {isPlaying ? <Pause size={14} /> : <Play size={14} />} {isPlaying ? "Pause" : "Play"}
-          </button>
-          <button onClick={splitAtPlayhead} style={iconBtn}><Scissors size={14} /> Split</button>
-          <button onClick={deleteSelectedClip} style={{ ...iconBtn, color: "#f87171" }}><Trash2 size={14} /> Delete</button>
-          <button onClick={removeSilences} style={{ ...iconBtn, color: "#38bdf8" }}><Mic size={14} /> Pauses</button>
-          <span style={{ fontSize: 12, color: "#fbbf24" }}>{status}</span>
-        </div>
-
-        <MultiTrackTimeline
-          project={project}
-          duration={duration}
-          currentTime={currentTime}
-          thumbs={thumbs}
-          memeLib={memeLib}
-          selectedSegId={selectedSegId}
-          onSelectSeg={setSelectedSegId}
-          onCycleTransition={cycleTransition}
-          onScrub={(t) => {
-            if (videoRef.current) videoRef.current.currentTime = t;
-            setCurrentTime(t);
-          }}
-          onUpdateClipTime={(kind, id, newStart, newEnd) => {
-            setProject((p) => ({
-              ...p,
-              captions: kind === "caption" ? p.captions.map((c) => (c.id === id ? { ...c, start: newStart, end: newEnd } : c)) : p.captions,
-              overlays: kind === "overlay" ? p.overlays.map((o) => (o.id === id ? { ...o, start: newStart, end: newEnd } : o)) : p.overlays,
-              music: kind === "music" ? p.music.map((m) => (m.id === id ? { ...m, start: newStart, end: newEnd } : m)) : p.music,
-            }));
-          }}
-          onTapAddTrack={(kind) => setActiveTab(kind === "caption" ? "text" : kind === "meme" ? "meme" : "audio")}
-        />
-        <div style={{ display: "flex", gap: 6, background: "rgba(15, 23, 42, 0.65)", backdropFilter: "blur(16px)", padding: 6, borderRadius: 14, border: "1px solid rgba(255,255,255,0.08)" }}>
-          {[
-            { id: "text", label: "Text & Fonts", icon: <Type size={14} /> },
-            { id: "meme", label: "Memes & SFX", icon: <Film size={14} /> },
-            { id: "audio", label: "Ratio & Music", icon: <Music size={14} /> },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as "text" | "meme" | "audio")}
-              style={{
-                flex: 1,
-                background: activeTab === tab.id ? "#f59e0b" : "transparent",
-                color: activeTab === tab.id ? "#000" : "#cbd5e1",
-                border: 0,
-                borderRadius: 10,
-                padding: "9px 10px",
-                fontWeight: 800,
-                fontSize: 12,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-              }}
-            >
-              {tab.icon} {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ background: "rgba(15, 23, 42, 0.55)", backdropFilter: "blur(16px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 18, padding: 14 }}>
-          {activeTab === "text" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <input
-                type="text"
-                value={capText}
-                onChange={(e) => setCapText(e.target.value)}
-                placeholder="Type text to add on video screen..."
-                style={fieldStyle}
-              />
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <select value={capFont} onChange={(e) => setCapFont(e.target.value as FontStyle)} style={fieldStyle}>
-                  <option value="impact">Impact (Viral)</option>
-                  <option value="modern">Modern Sans</option>
-                  <option value="neon">Neon Glow</option>
-                  <option value="serif">Cinema Serif</option>
-                  <option value="handwritten">Handwritten</option>
-                  <option value="mono">Typewriter</option>
-                </select>
-                <select value={capAnim} onChange={(e) => setCapAnim(e.target.value as "none" | "pop" | "fade" | "slide")} style={fieldStyle}>
-                  <option value="pop">Zoom Pop</option>
-                  <option value="slide">Slide Up</option>
-                  <option value="fade">Fade In</option>
-                  <option value="none">No Anim</option>
-                </select>
-                <input type="color" value={capColor} onChange={(e) => setCapColor(e.target.value)} title="Text Color" style={{ width: 38, height: 34, border: 0, background: "none" }} />
-                <select value={capBg} onChange={(e) => setCapBg(e.target.value)} style={fieldStyle}>
-                  <option value="">No Box</option>
-                  <option value="#000000">Black Pill</option>
-                  <option value="#dc2626">Red Pill</option>
-                  <option value="#facc15">Yellow Pill</option>
-                </select>
-              </div>
-              <button
-                onClick={() => {
-                  if (!capText.trim() || !duration) return;
-                  pushHistory(project);
-                  const id = `cap_${Date.now()}`;
-                  setProject({
-                    ...project,
-                    captions: [
-                      ...project.captions,
-                      { id, text: capText.trim(), start: currentTime, end: Math.min(duration, currentTime + 4), x: 0.5, y: 0.5, scale: 1, rotation: 0, font: capFont, color: capColor, bgColor: capBg, anim: capAnim },
-                    ],
-                  });
-                  setSelectedLayer({ type: "caption", id });
-                  setCapText("");
-                }}
-                style={{ background: "#38bdf8", color: "#000", border: 0, borderRadius: 10, padding: "10px 14px", fontWeight: 800, cursor: "pointer" }}
-              >
-                + Add Text on Screen
+        {tab === "Music" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              <button onClick={() => setProject({ ...project, look: { ...project.look, voiceVol: project.look.voiceVol > 0 ? 0 : 1 } })} style={tileBtn}>
+                {project.look.voiceVol > 0 ? "Mute orig." : "Unmute orig."}
               </button>
-            </div>
-          )}
-
-          {activeTab === "meme" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={uploadPill}>
-                <Upload size={14} color="#a855f7" /> Upload Custom Meme Video / Audio
-                <input
-                  type="file"
-                  accept="video/*,audio/*"
-                  multiple
-                  onChange={(e) => {
-                    const files = Array.from(e.target.files || []);
-                    const added: Array<MemeAsset> = files.map((f, idx) => {
-                      const id = `meme_${Date.now()}_${idx}`;
-                      const kind = f.type.startsWith("audio") ? "audio" : "video";
-                      const url = URL.createObjectURL(f);
-                      const el = document.createElement(kind);
-                      el.src = url;
-                      el.preload = "auto";
-                      if (el instanceof HTMLVideoElement) el.playsInline = true;
-                      overlayElsRef.current[id] = el;
-                      return { id, name: f.name.replace(/\.\w+$/, ""), kind, url };
-                    });
-                    setMemeLib((prev) => [...prev, ...added]);
-                    if (added[0]) setSelectedMemeId(added[0].id);
-                  }}
-                  style={{ display: "none" }}
-                />
-              </label>
-              <select value={selectedMemeId} onChange={(e) => setSelectedMemeId(e.target.value)} style={fieldStyle}>
-                {memeLib.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
-              <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
-                <input type="checkbox" checked={memeChroma} onChange={(e) => setMemeChroma(e.target.checked)} />
-                Remove Green Screen (Chroma Key)
-              </label>
-              <button
-                onClick={() => {
-                  if (!duration || !selectedMemeId) return;
-                  pushHistory(project);
-                  const id = `ov_${Date.now()}`;
-                  const isSfx = selectedMemeId.startsWith("sfx_");
-                  setProject({
-                    ...project,
-                    overlays: [
-                      ...project.overlays,
-                      { id, assetId: selectedMemeId, start: currentTime, end: Math.min(duration, currentTime + (isSfx ? 1.5 : 4)), x: 0.72, y: 0.28, scale: 1, rotation: 0, mode: isSfx ? "audio-only" : "visual", chromaKey: memeChroma },
-                    ],
-                  });
-                  if (!isSfx) setSelectedLayer({ type: "overlay", id });
-                }}
-                style={{ background: "#a855f7", color: "#fff", border: 0, borderRadius: 10, padding: "10px 14px", fontWeight: 800, cursor: "pointer" }}
-              >
-                + Add Meme / SFX at Playhead
-              </button>
-            </div>
-          )}
-
-          {activeTab === "audio" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", gap: 6 }}>
-                {(["original", "9:16", "1:1", "16:9"] as const).map((shape) => (
-                  <button
-                    key={shape}
-                    onClick={() => setProject({ ...project, look: { ...project.look, shape } })}
-                    style={{ flex: 1, background: project.look.shape === shape ? "#10b981" : "rgba(255,255,255,0.06)", color: project.look.shape === shape ? "#000" : "#fff", border: 0, borderRadius: 8, padding: "8px", fontWeight: 700, cursor: "pointer" }}
-                  >
-                    {shape}
-                  </button>
-                ))}
-              </div>
-              <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={project.look.enhanceVoice}
-                  onChange={(e) => setProject({ ...project, look: { ...project.look, enhanceVoice: e.target.checked } })}
-                />
-                Podcast Mic Voice Enhancer
-              </label>
-              <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={project.look.progressBar}
-                  onChange={(e) => setProject({ ...project, look: { ...project.look, progressBar: e.target.checked } })}
-                />
-                Show Viral Top Progress Bar
-              </label>
-              <label style={uploadPill}>
-                <Music size={14} color="#10b981" /> + Add Background Music Track
+              <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
+                + Add music
                 <input
                   type="file"
                   accept="audio/*"
@@ -687,74 +530,223 @@ export default function MultiTrackStudioPage() {
                     const f = e.target.files?.[0];
                     if (!f || !duration) return;
                     pushHistory(project);
-                    const url = URL.createObjectURL(f);
-                    setProject({
-                      ...project,
-                      music: [
-                        ...project.music,
-                        { id: `mus_${Date.now()}`, name: f.name.replace(/\.\w+$/, ""), url, start: 0, end: duration },
-                      ],
-                    });
+                    setProject({ ...project, music: [...project.music, { id: `m_${Date.now()}`, name: f.name, url: URL.createObjectURL(f), start: 0, end: duration }] });
+                    setStatus("Music added");
                   }}
                   style={{ display: "none" }}
                 />
               </label>
+              <button
+                onClick={() => {
+                  if (!duration) return;
+                  pushHistory(project);
+                  setProject({
+                    ...project,
+                    overlays: [...project.overlays, { id: `ov_${Date.now()}`, assetId: selectedMemeId, start: currentTime, end: Math.min(duration, currentTime + 1.5), x: 0.5, y: 0.5, scale: 1, rotation: 0, mode: "audio-only", chromaKey: false }],
+                  });
+                  setStatus("SFX added");
+                }}
+                style={tileBtn}
+              >
+                + Add SFX
+              </button>
+              <button onClick={() => setProject({ ...project, look: { ...project.look, enhanceVoice: !project.look.enhanceVoice } })} style={tileBtn}>
+                {project.look.enhanceVoice ? "Mic ON" : "Clean mic"}
+              </button>
             </div>
-          )}
-        </div>
-      </div>
-            {/* Hardware-Active Video Decoder (Prevents Android Chrome Video Freeze) */}
-      <video
-        ref={videoRef}
-        onLoadedMetadata={onVideoLoaded}
-        onEnded={stopPlayback}
-        onSeeking={() => {
-          if (recorderRef.current?.state === "recording") recorderRef.current.pause();
-        }}
-        onSeeked={() => {
-          if (recorderRef.current?.state === "paused") recorderRef.current.resume();
-        }}
-        playsInline
-        style={{ position: "fixed", width: 2, height: 2, opacity: 0.001, pointerEvents: "none" }}
-      />
-      <audio ref={musicRef} loop style={{ display: "none" }} />
-    </div>
-  );
-}
-const iconBtn: React.CSSProperties = {
-background: "rgba(255,255,255,0.06)",
-color: "#f8fafc",
-border: "1px solid rgba(255,255,255,0.1)",
-borderRadius: 10,
-padding: "8px 10px",
-fontWeight: 700,
+            <select value={selectedMemeId} onChange={(e) => setSelectedMemeId(e.target.value)} style={pillInput}>
+              {memeLib.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {tab === "Text" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              {[
+                { label: "TEXT", color: "#ffffff", font: "impact" as FontStyle },
+                { label: "TEXT", color: "#ffe27a", font: "impact" as FontStyle },
+                { label: "TEXT", color: "#ff8ac4", font: "neon" as FontStyle },
+                { label: "TEXT", color: "#7de08a", font: "modern" as FontStyle },
+              ].map((st, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => { setCapColor(st.color); setCapFont(st.font); }}
+                  style={{ ...tileBtn, color: st.color, fontWeight: 700, border: capColor === st.color ? "2px solid #ffb300" : "none" }}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                value={capText}
+                onChange={(e) => setCapText(e.target.value)}
+                placeholder="Type text on video…"
+                style={{ ...pillInput, flex: 1 }}
+              />
+              <button
+                onClick={() => {
+                  if (!capText.trim() || !duration) return;
+                  pushHistory(project);
+                  setProject({
+                    ...project,
+                    captions: [...project.captions, { id: `c_${Date.now()}`, text: capText.trim(), start: currentTime, end: Math.min(duration, currentTime + 4), x: 0.5, y: 0.5, scale: 1, rotation: 0, font: capFont, color: capColor, bgColor: "#000000", anim: "pop" }],
+                  });
+                  setCapText("");
+                }}
+                style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 18px", cursor: "pointer" }}
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === "Adjust" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 16px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              {[
+                { label: "Brightness", key: "brightness" as const },
+                { label: "Contrast", key: "contrast" as const },
+                { label: "Saturate", key: "saturate" as const },
+                { label: "Zoom", key: "zoom" as const },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  onClick={() => setAdjustKey(item.key)}
+                  style={{ ...tileBtn, borderRadius: 38, border: adjustKey === item.key ? "2px solid #ffb300" : "none" }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="range"
+              min={adjustKey === "zoom" ? 1 : 50}
+              max={adjustKey === "zoom" ? 2 : 160}
+              step={adjustKey === "zoom" ? 0.05 : 2}
+              value={project.look[adjustKey]}
+              onChange={(e) => setProject({ ...project, look: { ...project.look, [adjustKey]: Number(e.target.value) } })}
+              style={{ margin: "0 20px", accentColor: "#ffb300" }}
+            />
+          </div>
+        )}
+
+        {tab === "Filter" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 16px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              {FILTERS.map((f) => (
+                <button
+                  key={f.name}
+                  onClick={() => setProject({ ...project, look: { ...project.look, brightness: f.b, contrast: f.c, saturate: f.s } })}
+                  style={{ ...tileBtn, background: f.bg }}
+                >
+                  {f.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === "Frame" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 16px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              {(["original", "1:1", "16:9", "9:16"] as const).map((shape) => (
+                <button
+                  key={shape}
+                  onClick={() => setProject({ ...project, look: { ...project.look, shape } })}
+                  style={{ ...tileBtn, width: 68, height: 68, border: project.look.shape === shape ? "2px solid #ffb300" : "none" }}
+                >
+                  {shape}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === "AI" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              <button onClick={() => runAiEdit("Make a viral 9:16 Short")} style={tileBtn}>Make a Short</button>
+<button onClick={() => runAiEdit("Add viral captions")} style={tileBtn}>Add captions
+<button onClick={() => runAiEdit("Do everything to make this viral")} style={tileBtn}>Full Viral
+
+<div style={{ display: "flex", gap: 8 }}>
+<input
+value={aiPrompt}
+onChange={(e) => setAiPrompt(e.target.value)}
+placeholder="Type your edit…"
+style={{ ...pillInput, flex: 1 }}
+/>
+<button
+onClick={() => runAiEdit()}
+disabled={aiLoading}
+style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 18px", cursor: "pointer" }}
+>
+{aiLoading ? "..." : "Go"}
+
+
+
+)}
+{/* Bottom 7 Native Tabs */}
+<div style={{ display: "flex", justifyContent: "space-around", overflowX: "auto", borderTop: "1px solid #2b2b2b" }}>
+{[
+{ id: "Trim" as const, icon:  },
+{ id: "Music" as const, icon:  },
+{ id: "Text" as const, icon:  },
+{ id: "Adjust" as const, icon:  },
+{ id: "Filter" as const, icon:  },
+{ id: "Frame" as const, icon:  },
+{ id: "AI" as const, icon:  },
+].map((item) => (
+<button
+key={item.id}
+onClick={() => setTab(item.id)}
+style={{
+flex: "none",
+border: 0,
+background: "none",
+width: 54,
+height: 56,
 fontSize: 12,
-cursor: "pointer",
-display: "inline-flex",
+fontWeight: 600,
+color: tab === item.id ? "#ffb300" : "#aaa",
+display: "flex",
+flexDirection: "column",
 alignItems: "center",
+justifyContent: "center",
 gap: 4,
-};
-const uploadPill: React.CSSProperties = {
-background: "rgba(255,255,255,0.04)",
-border: "1px dashed rgba(255,255,255,0.2)",
-borderRadius: 10,
-padding: "10px 12px",
-fontSize: 12,
-fontWeight: 700,
 cursor: "pointer",
-display: "inline-flex",
-alignItems: "center",
-gap: 6,
-};
-const fieldStyle: React.CSSProperties = {
-background: "rgba(0,0,0,0.45)",
+}}
+>
+{item.icon}
+{item.id}
+
+))}
+
+);
+}
+const tileBtn: React.CSSProperties = {
+flex: "none",
+border: 0,
 color: "#fff",
-border: "1px solid rgba(255,255,255,0.12)",
-borderRadius: 10,
-padding: "8px 10px",
 fontSize: 13,
-flex: 1,
+width: 76,
+height: 76,
+borderRadius: 10,
+background: "#333",
+cursor: "pointer",
+padding: 6,
 };
-
-
-
+const pillInput: React.CSSProperties = {
+height: 46,
+border: 0,
+borderRadius: 24,
+background: "#333",
+color: "#fff",
+padding: "0 18px",
+fontSize: 15,
+};
