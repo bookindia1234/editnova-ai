@@ -130,7 +130,7 @@ export default function MultiTrackTimeline({
         </span>
         <span
           onPointerDown={(e) => handleTrackPointerDown(e, kind, id, "right", start, end)}
-          style={{ width: 12, height: "100%", background: "#ffffff", cursor: "ew-resize", flexShrink: 0 }}
+          style={{ width: 18, height: "100%", background: "#ffffff", cursor: "ew-resize", flexShrink: 0 }}
         />
       </div>
     </div>
@@ -150,16 +150,22 @@ export default function MultiTrackTimeline({
       </div>
 
       <div ref={scrollRef} style={{ overflowX: "auto", paddingBottom: 6 }}>
-        <div
+                <div
           onPointerDown={(e) => {
             if (!duration) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
             const rect = e.currentTarget.getBoundingClientRect();
             onScrub(Math.max(0, Math.min(duration, ((e.clientX - rect.left) / rect.width) * duration)));
           }}
           onPointerMove={(e) => {
-            if (e.buttons === 0 || !duration || dragState.current) return;
+            if (!e.currentTarget.hasPointerCapture(e.pointerId) || !duration || dragState.current) return;
             const rect = e.currentTarget.getBoundingClientRect();
             onScrub(Math.max(0, Math.min(duration, ((e.clientX - rect.left) / rect.width) * duration)));
+          }}
+          onPointerUp={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
           }}
           style={{
             position: "relative",
