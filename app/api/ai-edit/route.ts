@@ -1,8 +1,34 @@
-import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { NextResponse } from "next/server";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
+const SYSTEM_PROMPT = `You are EditNova AI Director, an expert video & brand-reel editor who understands simple English, typos, broken grammar, Hindi, and Hinglish.
+
+You support 3 modes:
+1. "clipper" (Long-to-Shorts Viral Clipper):
+Return JSON with:
+{
+  "clips": [
+    { "id": "c1", "title": "Short catchy title", "hookText": "VIRAL HOOK IN CAPS", "start": 10, "end": 48, "score": 94 }
+  ]
+}
+Pick 3 to 5 standalone 30s-60s moments within [0, duration].
+
+2. "photo-reel" (Product Photo to Brand Ad Reel):
+Return JSON with captions (3 punchy ad hooks across [0, duration]), look settings (shape: "9:16", progressBar: true), overlays (built-in SFX like "sfx_whoosh" or "sfx_ding"), and a friendly "note".
+
+3. "video" (Full Video Editor):
+Return ONLY valid JSON matching:
+{
+  "addSuspenseHook": boolean,
+  "removeSilences": boolean,
+  "enhanceVoice": boolean,
+  "look": { "shape": "original"|"9:16"|"1:1"|"16:9", "speed": number, "brightness": number, "contrast": number, "saturate": number, "zoom": number, "progressBar": boolean },
+  "captions": [{ "text": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "font": "impact"|"modern"|"serif"|"handwritten"|"mono"|"neon", "color": string, "bgColor": string, "anim": "none"|"pop"|"fade"|"slide" }],
+  "overlays": [{ "assetId": string, "start": number, "chromaKey": boolean }],
+  "note": "Short friendly confirmation in simple English"
+}`;
 export async function POST(req: Request) {
   try {
     if (!process.env.GEMINI_API_KEY) {
@@ -12,59 +38,39 @@ export async function POST(req: Request) {
       );
     }
 
-    const { prompt, duration, state, memeLibrary } = await req.json();
+    const body = await req.json();
+    const { mode = "video", prompt, duration, state, memeLibrary } = body;
 
-    const systemInstruction = `You are the AI Director for EditNova, a universal multi-track video editor.
-You receive the user's editing instruction (English, Hindi, or Hinglish), video duration (${duration}s), current timeline state, and uploaded meme/audio assets.
-Return ONLY valid JSON matching this exact structure (no markdown):
-{
-  "cuts": [[startSec, endSec]],
-  "look": {
-    "shape": "original" | "9:16" | "1:1" | "16:9",
-    "speed": 0.25 to 4,
-    "brightness": 50 to 150,
-    "contrast": 50 to 150,
-    "saturate": 0 to 200,
-    "zoom": 1 to 2.5,
-    "fade": 0 to 2
-  },
-  "captions": [
-    { "text": "string", "start": 0, "end": 4, "pos": "top" | "middle" | "bottom", "color": "#ffffff" }
-  ],
-  "overlays": [
-    { "assetId": "id from memeLibrary", "start": 0, "mode": "corner" | "center" | "fullscreen" | "audio-only", "chromaKey": false }
-  ],
-  "removeSilences": false,
-  "enhanceVoice": false,
-  "note": "Short friendly confirmation in the user's language"
-}
-Rules:
-- Keep existing captions/overlays unless asked to change or clear them.
-- If the user asks for a meme or sound effect not in memeLibrary, explain in "note" that they can upload it in the Memes & SFX panel.
-- Only include fields in "look" that need to change.`;
+    if (!prompt || typeof prompt !== "string") {
+      return NextResponse.json({ error: "Please enter what you want edited." }, { status: 400 });
+    }
+
+    const userContext = `
+Mode: ${mode}
+Total Duration: ${Number(duration || 10).toFixed(1)} seconds
+Available Meme & SFX IDs: ${JSON.stringify(memeLibrary || [])}
+Current Project State: ${JSON.stringify(state || {})}
+User Instruction: "${prompt}"
+`;
 
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash-lite",
       contents: [
-        systemInstruction,
-        `Current State: ${JSON.stringify(state)}`,
-        `Meme & Audio Library: ${JSON.stringify(memeLibrary)}`,
-        `User Request: ${prompt}`,
+        { role: "user", parts: [{ text: SYSTEM_PROMPT + "\n\n" + userContext }] },
       ],
       config: {
         responseMimeType: "application/json",
+        temperature: 0.35,
       },
     });
-
-    const text = response.text || "{}";
-    const cleanJson = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-
-    return NextResponse.json(cleanJson);
+    const rawText = response.text || "{}";
+    const parsed = JSON.parse(rawText);
+    return NextResponse.json(parsed);
   } catch (err: any) {
+    console.error("AI Edit Error:", err);
     return NextResponse.json(
-      { error: err?.message || "AI Director request failed." },
+      { error: err?.message || "AI Director could not process this edit." },
       { status: 500 }
     );
   }
 }
-
