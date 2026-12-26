@@ -2,36 +2,33 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft, Sparkles, Upload, Play, Pause, Download, Camera, Film, Flame
-} from "lucide-react";
+import { Play, Pause, Upload, Camera, Palette, Flame, Sparkles } from "lucide-react";
 import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
 
 type CameraMove = "none" | "crash-zoom" | "dolly-in" | "handheld" | "whip-pan";
 type FilmLook = "clean" | "imax" | "noir" | "cyberpunk" | "kodak";
 
-const CAMERA_MOVES: Array<{ id: CameraMove; name: string; tag: string }> = [
-  { id: "none", name: "Static Tripod", tag: "Natural" },
-  { id: "crash-zoom", name: "Crash Zoom", tag: "Viral Hook" },
-  { id: "dolly-in", name: "Dolly Push-In", tag: "Cinema" },
-  { id: "handheld", name: "Handheld Action", tag: "Gaming / Vlog" },
-  { id: "whip-pan", name: "Whip Pan", tag: "High Energy" },
+const CAMERA_MOVES: Array<{ id: CameraMove; name: string }> = [
+  { id: "none", name: "Static" },
+  { id: "crash-zoom", name: "Crash Zoom" },
+  { id: "dolly-in", name: "Dolly In" },
+  { id: "handheld", name: "Handheld" },
+  { id: "whip-pan", name: "Whip Pan" },
 ];
 
-const FILM_LOOKS: Array<{ id: FilmLook; name: string; tint: string }> = [
-  { id: "clean", name: "Natural 4K", tint: "transparent" },
-  { id: "imax", name: "IMAX Warm", tint: "rgba(245, 158, 11, 0.14)" },
-  { id: "noir", name: "Moody Noir", tint: "rgba(15, 23, 42, 0.35)" },
-  { id: "cyberpunk", name: "Neon Cyber", tint: "rgba(168, 85, 247, 0.18)" },
-  { id: "kodak", name: "35mm Kodak", tint: "rgba(234, 88, 12, 0.14)" },
+const FILM_LOOKS: Array<{ id: FilmLook; name: string; bg: string; tint: string }> = [
+  { id: "clean", name: "None", bg: "#333", tint: "transparent" },
+  { id: "imax", name: "Warm", bg: "#7a4a2a", tint: "rgba(245, 158, 11, 0.14)" },
+  { id: "noir", name: "Noir", bg: "#2b2b2b", tint: "rgba(15, 23, 42, 0.35)" },
+  { id: "cyberpunk", name: "Neon", bg: "#581c87", tint: "rgba(168, 85, 247, 0.18)" },
+  { id: "kodak", name: "Film", bg: "#46606e", tint: "rgba(234, 88, 12, 0.14)" },
 ];
 
-export default function AiDirectorPage() {
+export default function NativeAiDirectorPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [usage, setUsage] = useState(getUserUsage());
-  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [duration, setDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [aspect, setAspect] = useState<"9:16" | "16:9" | "1:1">("9:16");
@@ -39,23 +36,29 @@ export default function AiDirectorPage() {
   const [filmLook, setFilmLook] = useState<FilmLook>("imax");
   const [suspenseHook, setSuspenseHook] = useState(false);
   const [hookCaption, setHookCaption] = useState("WAIT FOR THE ENDING 🔥");
+  const [tab, setTab] = useState<"AI" | "Camera" | "Filter" | "Hook">("AI");
   const [prompt, setPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
-  const [status, setStatus] = useState("Upload a video, pick a Cinema Camera Move, or tell AI what to edit.");
+  const [status, setStatus] = useState("");
 
   useEffect(() => {
     setUsage(getUserUsage());
   }, []);
-  // Smooth 30fps Throttled Canvas Renderer (Zero React Re-render Lag)
+
+  const getPromptCost = (text: string) => {
+    if (/everything|viral|full edit|poora|sab kuch/i.test(text)) return 10;
+    if (/zoom|dolly|pan|camera|hook|suspense/i.test(text)) return 5;
+    return 2;
+  };
   useEffect(() => {
     let rafId: number;
     let lastDraw = 0;
 
     const drawFrame = (now: number) => {
       rafId = requestAnimationFrame(drawFrame);
-      if (now - lastDraw < 32) return; // Cap at ~30fps for zero phone lag
+      if (now - lastDraw < 32) return;
       lastDraw = now;
 
       const v = videoRef.current;
@@ -76,7 +79,7 @@ export default function AiDirectorPage() {
         c.height = dims.h;
       }
 
-      ctx.fillStyle = "#06080f";
+      ctx.fillStyle = "#131313";
       ctx.fillRect(0, 0, dims.w, dims.h);
 
       if (v.videoWidth) {
@@ -105,7 +108,6 @@ export default function AiDirectorPage() {
         const dh = v.videoHeight * cover;
         ctx.drawImage(v, (dims.w - dw) / 2 + offX, (dims.h - dh) / 2 + offY, dw, dh);
 
-        // Fast GPU Film Tint Overlay (Zero CPU filter lag)
         const activeFilm = FILM_LOOKS.find((f) => f.id === filmLook);
         if (activeFilm && activeFilm.tint !== "transparent") {
           ctx.fillStyle = activeFilm.tint;
@@ -113,19 +115,19 @@ export default function AiDirectorPage() {
         }
 
         if (suspenseHook && t < 4.5) {
-          ctx.fillStyle = "rgba(245, 158, 11, 0.94)";
+          ctx.fillStyle = "#ffb300";
           ctx.beginPath();
           ctx.roundRect(dims.w * 0.1, dims.h * 0.1, dims.w * 0.8, 52, 14);
           ctx.fill();
           ctx.fillStyle = "#000";
-          ctx.font = "900 22px system-ui, sans-serif";
+          ctx.font = "900 22px Inter, system-ui, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(hookCaption.toUpperCase(), dims.w / 2, dims.h * 0.1 + 26, dims.w * 0.74);
         }
 
         if (usage.limits.watermark) {
-          ctx.font = "700 16px system-ui, sans-serif";
+          ctx.font = "700 16px Inter, system-ui, sans-serif";
           ctx.textAlign = "right";
           ctx.fillStyle = "rgba(255,255,255,0.65)";
           ctx.fillText("Made with EditNova AI", dims.w - 18, dims.h - 20);
@@ -143,7 +145,6 @@ export default function AiDirectorPage() {
     if (!f || !v) return;
     v.pause();
     setIsPlaying(false);
-    setVideoFile(f);
     setExportUrl(null);
     v.src = URL.createObjectURL(f);
     v.load();
@@ -151,7 +152,7 @@ export default function AiDirectorPage() {
 
   const togglePlay = async () => {
     const v = videoRef.current;
-    if (!v || !duration) return setStatus("Upload a video first.");
+    if (!v || !duration) return setStatus("Select video first");
     if (!v.paused) {
       v.pause();
       setIsPlaying(false);
@@ -162,28 +163,23 @@ export default function AiDirectorPage() {
       await v.play();
       setIsPlaying(true);
     } catch {
-      setStatus("Tap video upload again to enable playback.");
+      setStatus("Tap Play again");
     }
   };
 
-    const getPromptCost = (text: string) => {
-    if (/everything|viral|full edit|poora|sab kuch/i.test(text)) return 10;
-    if (/zoom|dolly|pan|camera|hook|suspense/i.test(text)) return 5;
-    return 2;
-  };
-
-  const applyAiPrompt = async () => {
-    if (!prompt.trim() || !duration) return setStatus("Upload a video and type your instruction first.");
-    const cost = getPromptCost(prompt);
-    if (!spendAiCredits(cost)) return setStatus(`Requires ${cost} AI Credits! Upgrade your monthly plan.`);
+  const applyAiPrompt = async (customText?: string) => {
+    const q = (customText || prompt).trim();
+    if (!q || !duration) return setStatus("Select video & enter prompt");
+    const cost = getPromptCost(q);
+    if (!spendAiCredits(cost)) return setStatus(`Needs ${cost} Credits`);
     setUsage(getUserUsage());
     setAiLoading(true);
-    setStatus(`AI Director is applying your ${cost}-credit edit...`);
+    setStatus(`Applying (${cost} credits)...`);
     try {
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "video", prompt, duration }),
+        body: JSON.stringify({ mode: "video", prompt: q, duration }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI error");
@@ -195,25 +191,25 @@ export default function AiDirectorPage() {
         setHookCaption(data.captions[0].text);
         setSuspenseHook(true);
       }
-      setStatus(data.note || "Cinema AI style applied!");
+      setStatus(data.note || "Done");
     } catch (err: any) {
-      setStatus(err.message || "Could not run AI.");
+      setStatus(err.message || "AI error");
     } finally {
       setAiLoading(false);
     }
   };
 
-  const exportCinemaVideo = async () => {
+  const handleSaveExport = async () => {
     const c = canvasRef.current;
     const v = videoRef.current;
-    if (!c || !v || !duration || exporting) return;
+    if (!c || !v || !duration || exporting) return setStatus("Select video first");
     if (!usage.canExport) {
       window.location.href = "/pricing";
       return;
     }
     setExporting(true);
     setExportUrl(null);
-    setStatus("Exporting Cinema AI video...");
+    setStatus("Saving...");
     v.pause();
     v.currentTime = 0;
     await new Promise((r) => setTimeout(r, 300));
@@ -229,9 +225,8 @@ export default function AiDirectorPage() {
       setIsPlaying(false);
       recordVideoExport();
       setUsage(getUserUsage());
-      setStatus("Export complete! Tap Download below.");
+      setStatus("Saved");
     };
-
     rec.start();
     await v.play();
     setIsPlaying(true);
@@ -240,166 +235,170 @@ export default function AiDirectorPage() {
     };
   };
   return (
-    <div style={{ minHeight: "100vh", background: "radial-gradient(circle at top, #111827 0%, #05070c 65%)", color: "#f8fafc", padding: "14px 16px" }}>
-      <div style={{ maxWidth: 1040, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Modern Glass Header */}
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(15, 23, 42, 0.65)", backdropFilter: "blur(16px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 16, padding: "10px 14px" }}>
-          <Link href="/dashboard" style={{ color: "#cbd5e1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }}>
-            <ArrowLeft size={16} /> Dashboard
-          </Link>
-          <span style={{ fontSize: 12, fontWeight: 800, color: "#f59e0b" }}>
-            AI Credits: {usage.limits.maxCredits - usage.creditsUsed}
-          </span>
-          <button
-            onClick={exportCinemaVideo}
-            disabled={exporting}
-            style={{ background: "linear-gradient(135deg, #f59e0b, #ea580c)", color: "#000", border: 0, borderRadius: 10, padding: "8px 16px", fontWeight: 900, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
-          >
-            <Download size={15} /> {exporting ? "Rendering..." : "Export"}
-          </button>
-        </header>
+    <div style={{ width: "100%", maxWidth: 460, height: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflow: "hidden" }}>
+      <style>{`
+        @keyframes up { from { transform: translateY(32px); opacity: 0; } }
+        .en-panel { animation: up .22s ease-out; }
+      `}</style>
 
-        {exportUrl && (
-          <a href={exportUrl} download={`editnova_cinema_${Date.now()}.webm`} style={{ background: "#10b981", color: "#000", textDecoration: "none", borderRadius: 12, padding: "12px", fontWeight: 900, textAlign: "center", fontSize: 14 }}>
-            Download Your AI Video
-          </a>
+      {/* Top Bar: Cancel | Ratio ▾ | Save */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 18px" }}>
+        <Link href="/dashboard" style={{ textDecoration: "none", color: "#fff", fontSize: 13, minHeight: 40, display: "inline-flex", alignItems: "center", background: "#2b2b2b", borderRadius: 22, padding: "0 16px", fontWeight: 600 }}>
+          Cancel
+        </Link>
+        <button
+          onClick={() => setAspect((a) => (a === "9:16" ? "16:9" : a === "16:9" ? "1:1" : "9:16"))}
+          style={{ minHeight: 40, border: 0, background: "none", color: "#ddd", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+        >
+          {aspect} ▾
+        </button>
+        <button
+          onClick={handleSaveExport}
+          disabled={exporting}
+          style={{ border: 0, minHeight: 40, background: "#ffb300", color: "#000", fontWeight: 700, fontSize: 13, borderRadius: 22, padding: "0 22px", cursor: "pointer" }}
+        >
+          {exporting ? "..." : "Save"}
+        </button>
+      </div>
+
+      {/* Video Screen Stage */}
+      <div style={{ flex: 1, minHeight: 0, margin: "0 18px", background: "#1a1a1a", borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
+        {duration > 0 ? (
+          <canvas ref={canvasRef} style={{ maxHeight: "100%", maxWidth: "100%", objectFit: "contain" }} />
+        ) : (
+          <label style={{ background: "#2b2b2b", padding: "14px 22px", borderRadius: 24, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <Upload size={16} color="#ffb300" /> + Select video
+            <input type="file" accept="video/*" onChange={handleUpload} style={{ display: "none" }} />
+          </label>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18, alignItems: "start" }}>
-          {/* Left: Crisp Live Preview Stage */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ background: "#000", borderRadius: 20, overflow: "hidden", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 20px 50px rgba(0,0,0,0.6)", display: "flex", justifyContent: "center" }}>
-              <canvas ref={canvasRef} style={{ maxHeight: "48vh", maxWidth: "100%", objectFit: "contain" }} />
+        {exportUrl && (
+          <a href={exportUrl} download={`editnova_ai_${Date.now()}.webm`} style={{ position: "absolute", bottom: 12, background: "#ffb300", color: "#000", textDecoration: "none", padding: "10px 20px", borderRadius: 22, fontWeight: 700, fontSize: 13 }}>
+            Download video
+          </a>
+        )}
+      </div>
+
+      {/* Transport Row */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 20px", fontSize: 12, color: "#aaa" }}>
+        <span>Credits: <strong style={{ color: "#ffb300" }}>{usage.limits.maxCredits - usage.creditsUsed}</strong></span>
+        <button onClick={togglePlay} aria-label="Play" style={{ border: 0, background: "none", color: "#fff", minHeight: 44, cursor: "pointer" }}>
+          {isPlaying ? <Pause size={22} /> : <Play size={22} />}
+        </button>
+        <label style={{ cursor: "pointer", padding: 6 }} title="Change video">
+          <Upload size={17} color="#aaa" />
+          <input type="file" accept="video/*" onChange={handleUpload} style={{ display: "none" }} />
+        </label>
+      </div>
+
+      {/* 265px Bottom Drawer */}
+      <div style={{ height: 265, background: "#1d1d1d", display: "flex", flexDirection: "column", justifyContent: "space-between", paddingTop: 14 }}>
+        {status && <div style={{ textAlign: "center", fontSize: 11, color: "#ffb300" }}>{status}</div>}
+
+        {tab === "AI" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+              <button onClick={() => applyAiPrompt("Do everything to make this video viral")} style={tileBtn}>Full Viral (10)</button>
+              <button onClick={() => applyAiPrompt("Add crash zoom camera motion")} style={tileBtn}>Crash Zoom (5)</button>
+              <button onClick={() => applyAiPrompt("Add suspense hook at start")} style={tileBtn}>Hook (5)</button>
             </div>
-
-            <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
-              <label style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 12, padding: "10px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Upload size={15} color="#f59e0b" /> {videoFile ? "Change Video" : "Upload Video"}
-                <input type="file" accept="video/*" onChange={handleUpload} style={{ display: "none" }} />
-              </label>
-
-              <button
-                onClick={togglePlay}
-                style={{ background: "#f8fafc", color: "#000", border: 0, borderRadius: 12, padding: "10px 18px", fontWeight: 800, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
-              >
-                {isPlaying ? <Pause size={15} /> : <Play size={15} />} {isPlaying ? "Pause" : "Play"}
-              </button>
-
-              <div style={{ display: "flex", gap: 4 }}>
-                {(["9:16", "16:9", "1:1"] as const).map((r) => (
-                  <button
-                    key={r}
-                    onClick={() => setAspect(r)}
-                    style={{ background: aspect === r ? "#f59e0b" : "rgba(255,255,255,0.06)", color: aspect === r ? "#000" : "#cbd5e1", border: 0, borderRadius: 8, padding: "8px 10px", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Higgsfield-Style Visual Cinema Cards & AI Prompt */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {/* AI Prompt Box */}
-            <div style={glassCard}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontSize: 13, fontWeight: 800, color: "#f59e0b" }}>
-                <Sparkles size={16} /> AI Director (Simple English / Hinglish)
-              </div>
-              <textarea
-                rows={2}
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder='Type anything: "add suspense hook, crash zoom, and make viral reel"'
-                style={{ width: "100%", boxSizing: "border-box", background: "rgba(0,0,0,0.45)", color: "#fff", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 12, padding: 10, fontSize: 13, marginBottom: 8 }}
+                placeholder="Type your edit…"
+                style={{ ...pillInput, flex: 1 }}
               />
               <button
-                onClick={applyAiPrompt}
+                onClick={() => applyAiPrompt()}
                 disabled={aiLoading}
-                style={{ width: "100%", background: "linear-gradient(135deg, #f59e0b, #ea580c)", color: "#000", border: 0, borderRadius: 12, padding: "11px", fontWeight: 900, fontSize: 13, cursor: "pointer" }}
+                style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 16px", fontSize: 13, cursor: "pointer" }}
               >
-                {aiLoading ? "Directing Scene..." : `Apply AI Magic (${getPromptCost(prompt)} Credits)`}
+                {aiLoading ? "..." : `${getPromptCost(prompt)} Cr`}
               </button>
             </div>
-
-            {/* Cinema Camera Motion Cards */}
-            <div style={glassCard}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10, fontSize: 13, fontWeight: 800 }}>
-                <Camera size={16} color="#38bdf8" /> Cinema Camera Motion
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8 }}>
-                {CAMERA_MOVES.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setCameraMove(m.id)}
-                    style={{
-                      background: cameraMove === m.id ? "rgba(56, 189, 248, 0.18)" : "rgba(255,255,255,0.04)",
-                      border: cameraMove === m.id ? "1px solid #38bdf8" : "1px solid rgba(255,255,255,0.08)",
-                      borderRadius: 12,
-                      padding: "10px",
-                      textAlign: "left",
-                      color: "#fff",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div style={{ fontSize: 12, fontWeight: 800 }}>{m.name}</div>
-                    <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 2 }}>{m.tag}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Film Stock Looks */}
-            <div style={glassCard}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10, fontSize: 13, fontWeight: 800 }}>
-                <Film size={16} color="#a855f7" /> Studio Film Look
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {FILM_LOOKS.map((f) => (
-                  <button
-                    key={f.id}
-                    onClick={() => setFilmLook(f.id)}
-                    style={{
-                      background: filmLook === f.id ? "#a855f7" : "rgba(255,255,255,0.05)",
-                      color: filmLook === f.id ? "#fff" : "#cbd5e1",
-                      border: 0,
-                      borderRadius: 10,
-                      padding: "8px 12px",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {f.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Suspense Hook Banner Toggle */}
-            <div style={glassCard}>
-              <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 13, fontWeight: 800, cursor: "pointer" }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <Flame size={16} color="#f59e0b" /> Opening Suspense Hook Banner
-                </span>
-                <input type="checkbox" checked={suspenseHook} onChange={(e) => setSuspenseHook(e.target.checked)} />
-              </label>
-              {suspenseHook && (
-                <input
-                  type="text"
-                  value={hookCaption}
-                  onChange={(e) => setHookCaption(e.target.value)}
-                  style={{ width: "100%", boxSizing: "border-box", marginTop: 8, background: "rgba(0,0,0,0.45)", color: "#fff", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 10, padding: "8px 10px", fontSize: 13 }}
-                />
-              )}
-            </div>
-
-            <div style={{ fontSize: 12, color: "#fbbf24" }}>{status}</div>
           </div>
+        )}
+
+        {tab === "Camera" && (
+          <div className="en-panel" style={{ display: "flex", gap: 10, overflowX: "auto", padding: "8px 16px" }}>
+            {CAMERA_MOVES.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setCameraMove(m.id)}
+                style={{ ...tileBtn, border: cameraMove === m.id ? "2px solid #ffb300" : "none" }}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === "Filter" && (
+          <div className="en-panel" style={{ display: "flex", gap: 10, overflowX: "auto", padding: "8px 16px" }}>
+            {FILM_LOOKS.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setFilmLook(f.id)}
+                style={{ ...tileBtn, background: f.bg, border: filmLook === f.id ? "2px solid #ffb300" : "none" }}
+              >
+                {f.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === "Hook" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
+            <button
+              onClick={() => setSuspenseHook((s) => !s)}
+              style={{ ...tileBtn, width: "100%", height: 48, background: suspenseHook ? "#ffb300" : "#333", color: suspenseHook ? "#000" : "#fff", fontWeight: 700 }}
+            >
+              {suspenseHook ? "Hook Banner: ON" : "Turn ON Hook Banner"}
+            </button>
+            <input
+              value={hookCaption}
+              onChange={(e) => setHookCaption(e.target.value)}
+              placeholder="Hook headline…"
+              style={pillInput}
+            />
+          </div>
+        )}
+
+        {/* Bottom 4 Native Tabs */}
+        <div style={{ display: "flex", justifyContent: "space-around", borderTop: "1px solid #2b2b2b" }}>
+          {[
+            { id: "AI" as const, icon: <Sparkles size={20} /> },
+            { id: "Camera" as const, icon: <Camera size={20} /> },
+            { id: "Filter" as const, icon: <Palette size={20} /> },
+            { id: "Hook" as const, icon: <Flame size={20} /> },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              style={{
+                border: 0,
+                background: "none",
+                width: 64,
+                height: 56,
+                fontSize: 12,
+                fontWeight: 600,
+                color: tab === item.id ? "#ffb300" : "#aaa",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                cursor: "pointer",
+              }}
+            >
+              {item.icon}
+              {item.id}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Hardware-Active Hidden Video (Never display:none so mobile GPU decodes smoothly) */}
       <video
         ref={videoRef}
         onLoadedMetadata={() => {
@@ -407,7 +406,6 @@ export default function AiDirectorPage() {
           if (!v) return;
           setDuration(isFinite(v.duration) ? v.duration : 0);
           v.currentTime = 0.01;
-          setStatus("Video ready! Tap Play or apply a Cinema AI preset.");
         }}
         onEnded={() => setIsPlaying(false)}
         playsInline
@@ -417,10 +415,25 @@ export default function AiDirectorPage() {
   );
 }
 
-const glassCard: React.CSSProperties = {
-  background: "rgba(15, 23, 42, 0.55)",
-  backdropFilter: "blur(16px)",
-  border: "1px solid rgba(255,255,255,0.08)",
-  borderRadius: 18,
-  padding: 14,
+const tileBtn: React.CSSProperties = {
+  flex: "none",
+  border: 0,
+  color: "#fff",
+  fontSize: 13,
+  width: 76,
+  height: 76,
+  borderRadius: 10,
+  background: "#333",
+  cursor: "pointer",
+  padding: 6,
+};
+
+const pillInput: React.CSSProperties = {
+  height: 46,
+  border: 0,
+  borderRadius: 24,
+  background: "#333",
+  color: "#fff",
+  padding: "0 18px",
+  fontSize: 15,
 };
