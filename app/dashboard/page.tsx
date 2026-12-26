@@ -176,7 +176,7 @@ export default function DashboardPage() {
               </div>
               <div style={{ color: "#f59e0b", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
                 {c.locked ? "Unlock with Pro" : "Open Tool"} <ArrowRight size={14} />
-              </div>
+                </div>
             </Link>
           ))}
         </div>
