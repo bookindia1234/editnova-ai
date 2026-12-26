@@ -831,10 +831,57 @@ export default function FullStudioPage() {
 checked={project.look.enhanceVoice}
 onChange={(e) => setProject({ ...project, look: { ...project.look, enhanceVoice: e.target.checked } })}
 />
-Podcast Mic Voice Enhancer
-• Add Background Music Track
-)}
+             Podcast Mic Voice Enhancer
+           </label>
+           <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
+             <input
+               type="checkbox"
+               checked={project.look.progressBar}
+               onChange={(e) => setProject({ ...project, look: { ...project.look, progressBar: e.target.checked } })}
+             />
+             Show Viral Top Progress Bar
+           </label>
+           <label style={uploadPill}>
+             <Music size={14} color="#10b981" /> + Add Background Music Track
+             <input
+               type="file"
+               accept="audio/*"
+               onChange={(e) => {
+                 const f = e.target.files?.[0];
+                 if (!f || !duration) return;
+                 pushHistory(project);
+                 const url = URL.createObjectURL(f);
+                 setProject({
+                   ...project,
+                   music: [
+                     ...project.music,
+                     { id: `mus_${Date.now()}`, name: f.name.replace(/\.\w+$/, ""), url, start: 0, end: duration },
+                   ],
+                 });
+               }}
+               style={{ display: "none" }}
+             />
+           </label>
+         </div>
+       )}
+     </div>
+   </div>
 
+   <video
+     ref={videoRef}
+     onLoadedMetadata={onVideoLoaded}
+     onEnded={stopPlayback}
+     onSeeking={() => {
+       if (recorderRef.current?.state === "recording") recorderRef.current.pause();
+     }}
+     onSeeked={() => {
+       if (recorderRef.current?.state === "paused") recorderRef.current.resume();
+     }}
+     playsInline
+     style={{ display: "none" }}
+   />
+   <audio ref={musicRef} loop style={{ display: "none" }} />
+ </div>
 );
 }
 const iconBtn: React.CSSProperties = {
