@@ -19,7 +19,7 @@ export default function DashboardPage() {
   const cards = [
     {
       title: "AI Magic Director",
-      desc: "Higgsfield-style cinema camera moves (Crash Zoom, Dolly Push), film looks & simple English/Hinglish AI edits.",
+      desc: "Pro cinema camera moves (Crash Zoom, Dolly Push), studio film looks & simple English/Hinglish AI edits.",
       href: "/ai-editor",
       icon: <Sparkles size={22} color="#f59e0b" />,
       badge: "All Plans",
