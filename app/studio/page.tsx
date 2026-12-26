@@ -548,6 +548,7 @@ export default function FullStudioPage() {
           onTimeUpdate={setCurrentTime}
           onStopPlayback={stopPlayback}
         />
+          </div>
 
         {(selectedCap || selectedOv) && (
           <div style={{ background: "#161d2f", border: "1px solid #f59e0b", borderRadius: 12, padding: "8px 12px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 12 }}>
