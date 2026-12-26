@@ -90,6 +90,7 @@ function saveLocalMirror(tier: PlanTier, videosUsed: number, creditsUsed: number
     localStorage.setItem("editnova_videos_used", String(videosUsed));
     localStorage.setItem("editnova_credits_used", String(creditsUsed));
   } catch {}
+}
   export async function requestEmailChange(newEmail: string) {
   if (!supabase) throw new Error("Supabase not configured.");
   const { error } = await supabase.auth.updateUser({ email: newEmail.trim() });
@@ -106,4 +107,4 @@ export async function signOutUser() {
     window.location.href = "/login";
   }
 }
-}
+
