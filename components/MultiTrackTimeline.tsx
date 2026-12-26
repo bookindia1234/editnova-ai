@@ -123,7 +123,7 @@ export default function MultiTrackTimeline({
       >
         <span
           onPointerDown={(e) => handleTrackPointerDown(e, kind, id, "left", start, end)}
-          style={{ width: 12, height: "100%", background: "#ffffff", cursor: "ew-resize", flexShrink: 0 }}
+          style={{ width: 18, height: "100%", background: "#ffffff", cursor: "ew-resize", flexShrink: 0 }}
         />
         <span style={{ fontSize: 10, fontWeight: 700, color: "#fff", padding: "0 4px", overflow: "hidden", whiteSpace: "nowrap" }}>
           {label}
@@ -169,7 +169,7 @@ export default function MultiTrackTimeline({
             borderRadius: 10,
             padding: "8px 0",
             cursor: "ew-resize",
-            touchAction: "pan-x",
+            touchAction: "none",
           }}
         >
           <div style={{ position: "relative", height: 50, background: "#0f172a", borderRadius: 6 }}>
