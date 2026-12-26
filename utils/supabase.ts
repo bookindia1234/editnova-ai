@@ -90,4 +90,20 @@ function saveLocalMirror(tier: PlanTier, videosUsed: number, creditsUsed: number
     localStorage.setItem("editnova_videos_used", String(videosUsed));
     localStorage.setItem("editnova_credits_used", String(creditsUsed));
   } catch {}
+  export async function requestEmailChange(newEmail: string) {
+  if (!supabase) throw new Error("Supabase not configured.");
+  const { error } = await supabase.auth.updateUser({ email: newEmail.trim() });
+  if (error) throw error;
+}
+
+export async function signOutUser() {
+  if (supabase) await supabase.auth.signOut();
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("editnova_user_email");
+    localStorage.removeItem("editnova_tier");
+    localStorage.removeItem("editnova_videos_used");
+    localStorage.removeItem("editnova_credits_used");
+    window.location.href = "/login";
+  }
+}
 }
