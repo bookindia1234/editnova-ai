@@ -388,7 +388,7 @@ export default function NativeStudioPage() {
     setIsPlaying(true);
   };
   return (
-    <div style={{ width: "100%", maxWidth: 460, height: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflow: "hidden" }}>
+    <div style={{ width: "100%", maxWidth: 460, minHeight: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflowY: "auto" }}>
       <style>{`
         @keyframes up { from { transform: translateY(32px); opacity: 0; } }
         .en-panel { animation: up .22s ease-out; }
