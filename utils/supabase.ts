@@ -11,7 +11,13 @@ export async function sendEmailOtp(email: string) {
   if (!supabase) throw new Error("Supabase keys missing in Vercel.");
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
-    options: { shouldCreateUser: true },
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo:
+        typeof window !== "undefined"
+          ? `${window.location.origin}/dashboard`
+          : "https://vercel.app",
+    },
   });
   if (error) throw error;
 }
