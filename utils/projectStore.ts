@@ -1,5 +1,5 @@
+import { pushUsageToCloud } from "./supabase";
 import { ProjectState } from "@/app/types";
-
 export type PlanTier = "trial" | "starter" | "pro" | "ultra";
 
 export type PlanLimits = {
@@ -142,16 +142,20 @@ export function getUserUsage() {
 
 export function recordVideoExport(): void {
   try {
-    const curr = Number(localStorage.getItem("editnova_videos_used") || "0");
-    localStorage.setItem("editnova_videos_used", String(curr + 1));
+    const { limits, creditsUsed } = getUserUsage();
+    const curr = Number(localStorage.getItem("editnova_videos_used") || "0") + 1;
+    localStorage.setItem("editnova_videos_used", String(curr));
+    pushUsageToCloud(limits.tier, curr, creditsUsed);
   } catch {}
 }
 
 export function spendAiCredits(cost: number): boolean {
-  const { limits, creditsUsed } = getUserUsage();
+  const { limits, videosUsed, creditsUsed } = getUserUsage();
   if (creditsUsed + cost > limits.maxCredits) return false;
   try {
-    localStorage.setItem("editnova_credits_used", String(creditsUsed + cost));
+    const nextCredits = creditsUsed + cost;
+    localStorage.setItem("editnova_credits_used", String(nextCredits));
+    pushUsageToCloud(limits.tier, videosUsed, nextCredits);
   } catch {}
   return true;
 }
@@ -161,6 +165,7 @@ export function activatePlan(tier: PlanTier): void {
     localStorage.setItem("editnova_tier", tier);
     localStorage.setItem("editnova_videos_used", "0");
     localStorage.setItem("editnova_credits_used", "0");
+    pushUsageToCloud(tier, 0, 0);
   } catch {}
 }
 
