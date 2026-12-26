@@ -2,22 +2,20 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft, ShoppingBag, Upload, Play, Pause, Download, Sparkles, Lock, Music
-} from "lucide-react";
+import { Play, Pause, Upload, ShoppingBag, Type, Music, Sparkles, Lock } from "lucide-react";
 import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
 import { generateMoodMusicUrl, MUSIC_MOODS } from "@/utils/sfxEngine";
 
 type AdMotion = "dolly" | "whip" | "luxury" | "pulse";
 
-const AD_MOTIONS: Array<{ id: AdMotion; name: string; tag: string }> = [
-  { id: "dolly", name: "3D Dolly Zoom", tag: "Hero Product" },
-  { id: "whip", name: "Whip Pan Slide", tag: "Fast Transition" },
-  { id: "luxury", name: "Luxury Slow Drift", tag: "Fashion / Perfume" },
-  { id: "pulse", name: "Beat Drop Pop", tag: "Sale / Offer" },
+const AD_MOTIONS: Array<{ id: AdMotion; name: string }> = [
+  { id: "dolly", name: "3D Dolly" },
+  { id: "whip", name: "Whip Pan" },
+  { id: "luxury", name: "Luxury" },
+  { id: "pulse", name: "Beat Pop" },
 ];
 
-export default function BrandReelPage() {
+export default function NativeBrandReelPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const imagesRef = useRef<Array<HTMLImageElement>>([]);
@@ -27,15 +25,16 @@ export default function BrandReelPage() {
   const [motion, setMotion] = useState<AdMotion>("dolly");
   const [mood, setMood] = useState("energetic");
   const [brandName, setBrandName] = useState("YOUR BRAND");
-  const [hookLine, setHookLine] = useState("UPGRADE YOUR DAILY STYLE 🔥");
-  const [ctaLine, setCtaLine] = useState("LIMITED STOCK • ORDER NOW");
-  const [accentColor, setAccentColor] = useState("#f59e0b");
+  const [hookLine, setHookLine] = useState("UPGRADE YOUR STYLE 🔥");
+  const [ctaLine, setCtaLine] = useState("SHOP NOW • LIMITED STOCK");
+  const [accentColor, setAccentColor] = useState("#ffb300");
+  const [tab, setTab] = useState<"Motion" | "Text" | "Music" | "AI">("Motion");
   const [prompt, setPrompt] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
-  const [status, setStatus] = useState("Upload 1 to 5 product photos to generate an animated 9:16 Commercial Reel.");
+  const [status, setStatus] = useState("");
 
   const timeRef = useRef(0);
   const totalDuration = Math.max(6, (photoCount || 1) * 3);
@@ -43,8 +42,6 @@ export default function BrandReelPage() {
   useEffect(() => {
     setUsage(getUserUsage());
   }, []);
-  
-  // Smooth 30fps Commercial Ad Canvas Renderer
   useEffect(() => {
     let rafId: number;
     let lastTick = performance.now();
@@ -78,7 +75,7 @@ export default function BrandReelPage() {
         c.height = h;
       }
 
-      ctx.fillStyle = "#06080f";
+      ctx.fillStyle = "#131313";
       ctx.fillRect(0, 0, w, h);
 
       const imgs = imagesRef.current;
@@ -95,45 +92,37 @@ export default function BrandReelPage() {
           let offX = 0;
           let offY = 0;
 
-          if (motion === "dolly") {
-            zoom = 1 + p * 0.24;
-          } else if (motion === "whip") {
+          if (motion === "dolly") zoom = 1 + p * 0.24;
+          if (motion === "whip") {
             zoom = 1.12;
             if (p < 0.2) offX = (1 - p / 0.2) * w * 0.45;
-          } else if (motion === "luxury") {
+          }
+          if (motion === "luxury") {
             zoom = 1.15;
             offX = (p - 0.5) * 40;
             offY = (p - 0.5) * 20;
-          } else if (motion === "pulse") {
-            zoom = 1.05 + 0.1 * Math.abs(Math.sin(t * Math.PI * 2));
           }
+          if (motion === "pulse") zoom = 1.05 + 0.1 * Math.abs(Math.sin(t * Math.PI * 2));
 
           const cover = Math.max(w / img.naturalWidth, h / img.naturalHeight) * zoom;
           const dw = img.naturalWidth * cover;
           const dh = img.naturalHeight * cover;
           ctx.drawImage(img, (w - dw) / 2 + offX, (h - dh) / 2 + offY, dw, dh);
         }
-      } else {
-        ctx.fillStyle = "#1e293b";
-        ctx.font = "700 22px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("Upload Product Photos to Preview Ad", w / 2, h / 2);
       }
 
-      // Top Brand Badge
       if (brandName.trim()) {
-        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
         ctx.beginPath();
         ctx.roundRect(w * 0.25, 48, w * 0.5, 42, 99);
         ctx.fill();
         ctx.fillStyle = "#fff";
-        ctx.font = "800 18px system-ui, sans-serif";
+        ctx.font = "700 18px Inter, system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(brandName.toUpperCase(), w / 2, 69, w * 0.44);
       }
 
-      // Animated Hook Headline
       const pop = t < 0.35 ? 0.7 + (t / 0.35) * 0.3 : 1;
       ctx.save();
       ctx.translate(w / 2, h * 0.22);
@@ -148,21 +137,20 @@ export default function BrandReelPage() {
       ctx.fillText(hookLine.toUpperCase(), 0, 0, w * 0.88);
       ctx.restore();
 
-      // Bottom Call-To-Action Pill
       ctx.fillStyle = accentColor;
       ctx.beginPath();
       ctx.roundRect(w * 0.1, h * 0.82, w * 0.8, 62, 16);
       ctx.fill();
       ctx.fillStyle = "#000";
-      ctx.font = "900 24px system-ui, sans-serif";
+      ctx.font = "800 24px Inter, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(ctaLine.toUpperCase(), w / 2, h * 0.82 + 31, w * 0.74);
 
       if (usage.limits.watermark) {
-        ctx.font = "700 16px system-ui, sans-serif";
+        ctx.font = "700 16px Inter, system-ui, sans-serif";
         ctx.textAlign = "right";
-        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.fillStyle = "rgba(255,255,255,0.65)";
         ctx.fillText("Made with EditNova AI", w - 18, h - 20);
       }
     };
@@ -185,11 +173,11 @@ export default function BrandReelPage() {
     setPhotoCount(loaded.length);
     timeRef.current = 0;
     setExportUrl(null);
-    setStatus(`Loaded ${loaded.length} product photo(s)! Tap Play or generate AI ad copy.`);
+    setStatus(`${loaded.length} photo(s) loaded`);
   };
 
   const togglePlay = () => {
-    if (!photoCount) return setStatus("Upload at least 1 product photo first.");
+    if (!photoCount) return setStatus("Select photos first");
     if (isPlaying) {
       setIsPlaying(false);
       musicRef.current?.pause();
@@ -205,18 +193,18 @@ export default function BrandReelPage() {
   };
 
   const generateAiAdCopy = async () => {
-    if (!prompt.trim()) return setStatus("Describe your product first (e.g., 'luxury men watch 50% off').");
-    if (!spendAiCredits(1)) return setStatus("Out of AI Credits! Upgrade your monthly plan.");
+    if (!prompt.trim()) return setStatus("Describe product first");
+    if (!spendAiCredits(8)) return setStatus("Needs 8 AI Credits");
     setUsage(getUserUsage());
     setAiLoading(true);
-    setStatus("AI Copywriter is writing viral ad hooks...");
+    setStatus("Writing ad copy...");
     try {
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "photo-reel",
-          prompt: `Write a short 4-word viral hook headline and a 4-word CTA button for this product: ${prompt}`,
+          prompt: `Write a 4-word hook headline and 4-word CTA for: ${prompt}`,
           duration: totalDuration,
         }),
       });
@@ -225,17 +213,17 @@ export default function BrandReelPage() {
         setHookLine(data.captions[0].text || hookLine);
         if (data.captions[1]?.text) setCtaLine(data.captions[1].text);
       }
-      setStatus(data.note || "Viral ad copy generated!");
+      setStatus("Done");
     } catch {
-      setStatus("Could not generate ad copy.");
+      setStatus("AI error");
     } finally {
       setAiLoading(false);
     }
   };
 
-  const exportBrandReel = async () => {
+  const handleSaveExport = async () => {
     const c = canvasRef.current;
-    if (!c || !photoCount || exporting) return;
+    if (!c || !photoCount || exporting) return setStatus("Select photos first");
     if (!usage.canExport) {
       window.location.href = "/pricing";
       return;
@@ -244,7 +232,7 @@ export default function BrandReelPage() {
     setExportUrl(null);
     timeRef.current = 0;
     setIsPlaying(true);
-    setStatus("Rendering your 9:16 Brand Reel...");
+    setStatus("Saving ad...");
 
     const mime = ["video/mp4", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
     const stream = c.captureStream(30);
@@ -257,9 +245,8 @@ export default function BrandReelPage() {
       setIsPlaying(false);
       recordVideoExport();
       setUsage(getUserUsage());
-      setStatus("Brand Reel exported! Download and post to Instagram or YouTube Shorts.");
+      setStatus("Saved");
     };
-
     rec.start();
     setTimeout(() => {
       if (rec.state !== "inactive") rec.stop();
@@ -267,15 +254,15 @@ export default function BrandReelPage() {
   };
   if (!usage.limits.canPhotoReel) {
     return (
-      <div style={{ minHeight: "100vh", background: "#05070c", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
-        <div style={{ background: "rgba(15, 23, 42, 0.7)", backdropFilter: "blur(16px)", border: "1px solid #f59e0b", borderRadius: 22, padding: 28, maxWidth: 420, textAlign: "center" }}>
-          <Lock size={34} color="#f59e0b" style={{ marginBottom: 12 }} />
-          <h2 style={{ margin: "0 0 8px" }}>Pro & Ultra Exclusive Studio</h2>
-          <p style={{ color: "#94a3b8", fontSize: 14, marginBottom: 20 }}>
-            <strong>Photo-to-Brand-Reels</strong> is included in <strong>Pro Creator (₹1,499/mo)</strong> and <strong>Ultra Studio (₹2,999/mo)</strong>.
+      <div style={{ minHeight: "100dvh", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+        <div style={{ background: "#1d1d1d", borderRadius: 20, padding: 28, maxWidth: 380, textAlign: "center" }}>
+          <Lock size={32} color="#ffb300" style={{ marginBottom: 12 }} />
+          <h3 style={{ margin: "0 0 8px" }}>Pro & Ultra Feature</h3>
+          <p style={{ color: "#aaa", fontSize: 13, marginBottom: 20 }}>
+            Photo-to-Brand-Reel is included in Pro Creator (₹1,499/mo) and Ultra Studio (₹2,999/mo).
           </p>
-          <Link href="/pricing" style={{ background: "#f59e0b", color: "#000", textDecoration: "none", padding: "12px 20px", borderRadius: 12, fontWeight: 800, display: "inline-block" }}>
-            Upgrade to Unlock →
+          <Link href="/pricing" style={{ background: "#ffb300", color: "#000", textDecoration: "none", padding: "12px 24px", borderRadius: 22, fontWeight: 700, fontSize: 13 }}>
+            Upgrade Plan
           </Link>
         </div>
       </div>
@@ -283,146 +270,179 @@ export default function BrandReelPage() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", background: "radial-gradient(circle at top, #18122b 0%, #05070c 65%)", color: "#f8fafc", padding: "14px 16px" }}>
-      <div style={{ maxWidth: 1040, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "rgba(15, 23, 42, 0.65)", backdropFilter: "blur(16px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 16, padding: "10px 14px" }}>
-          <Link href="/dashboard" style={{ color: "#cbd5e1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }}>
-            <ArrowLeft size={16} /> Dashboard
-          </Link>
-          <span style={{ fontSize: 12, fontWeight: 800, color: "#a855f7" }}>
-            Photo-to-Brand-Reel
-          </span>
-          <button
-            onClick={exportBrandReel}
-            disabled={exporting}
-            style={{ background: "linear-gradient(135deg, #f59e0b, #ea580c)", color: "#000", border: 0, borderRadius: 10, padding: "8px 16px", fontWeight: 900, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
-          >
-            <Download size={15} /> {exporting ? "Rendering..." : "Export Ad"}
-          </button>
-        </header>
+    <div style={{ width: "100%", maxWidth: 460, height: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflow: "hidden" }}>
+      <style>{`
+        @keyframes up { from { transform: translateY(32px); opacity: 0; } }
+        .en-panel { animation: up .22s ease-out; }
+      `}</style>
 
-        {exportUrl && (
-          <a href={exportUrl} download={`brand_reel_${Date.now()}.webm`} style={{ background: "#10b981", color: "#000", textDecoration: "none", borderRadius: 12, padding: "12px", fontWeight: 900, textAlign: "center", fontSize: 14 }}>
-            Download Commercial Reel
-          </a>
+      {/* Top Bar */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 18px" }}>
+        <Link href="/dashboard" style={{ textDecoration: "none", color: "#fff", fontSize: 13, minHeight: 40, display: "inline-flex", alignItems: "center", background: "#2b2b2b", borderRadius: 22, padding: "0 16px", fontWeight: 600 }}>
+          Cancel
+        </Link>
+        <span style={{ color: "#ddd", fontSize: 14, fontWeight: 600 }}>Brand Reel 9:16</span>
+        <button
+          onClick={handleSaveExport}
+          disabled={exporting}
+          style={{ border: 0, minHeight: 40, background: "#ffb300", color: "#000", fontWeight: 700, fontSize: 13, borderRadius: 22, padding: "0 22px", cursor: "pointer" }}
+        >
+          {exporting ? "..." : "Save"}
+        </button>
+      </div>
+
+      {/* Preview Stage */}
+      <div style={{ flex: 1, minHeight: 0, margin: "0 18px", background: "#1a1a1a", borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
+        {photoCount > 0 ? (
+          <canvas ref={canvasRef} style={{ maxHeight: "100%", maxWidth: "100%", objectFit: "contain" }} />
+        ) : (
+          <label style={{ background: "#2b2b2b", padding: "14px 22px", borderRadius: 24, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <Upload size={16} color="#ffb300" /> + Select 1–5 photos
+            <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} style={{ display: "none" }} />
+          </label>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18, alignItems: "start" }}>
-          {/* Left: 9:16 Commercial Preview */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
-            <div style={{ background: "#000", borderRadius: 20, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)", boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
-              <canvas ref={canvasRef} style={{ maxHeight: "50vh", maxWidth: "100%", objectFit: "contain" }} />
-            </div>
+        {exportUrl && (
+          <a href={exportUrl} download={`brand_reel_${Date.now()}.webm`} style={{ position: "absolute", bottom: 12, background: "#ffb300", color: "#000", textDecoration: "none", padding: "10px 20px", borderRadius: 22, fontWeight: 700, fontSize: 13 }}>
+            Download video
+          </a>
+        )}
+      </div>
 
-            <div style={{ display: "flex", gap: 10, width: "100%", justifyContent: "center" }}>
-              <label style={{ background: "rgba(168,85,247,0.18)", border: "1px solid #a855f7", color: "#e9d5ff", borderRadius: 12, padding: "10px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Upload size={15} /> {photoCount ? `${photoCount} Photo(s) Loaded` : "Upload 1–5 Product Photos"}
-                <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} style={{ display: "none" }} />
-              </label>
+      {/* Transport Row */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 20px", fontSize: 12, color: "#aaa" }}>
+        <span>{photoCount} photo(s)</span>
+        <button onClick={togglePlay} aria-label="Play" style={{ border: 0, background: "none", color: "#fff", minHeight: 44, cursor: "pointer" }}>
+          {isPlaying ? <Pause size={22} /> : <Play size={22} />}
+        </button>
+        <label style={{ cursor: "pointer", padding: 6 }} title="Change photos">
+          <Upload size={17} color="#aaa" />
+          <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} style={{ display: "none" }} />
+        </label>
+      </div>
 
+      {/* 265px Bottom Drawer */}
+      <div style={{ height: 265, background: "#1d1d1d", display: "flex", flexDirection: "column", justifyContent: "space-between", paddingTop: 14 }}>
+        {status && <div style={{ textAlign: "center", fontSize: 11, color: "#ffb300" }}>{status}</div>}
+
+        {tab === "Motion" && (
+          <div className="en-panel" style={{ display: "flex", gap: 10, overflowX: "auto", padding: "8px 16px" }}>
+            {AD_MOTIONS.map((m) => (
               <button
-                onClick={togglePlay}
-                style={{ background: "#f8fafc", color: "#000", border: 0, borderRadius: 12, padding: "10px 18px", fontWeight: 800, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                key={m.id}
+                onClick={() => setMotion(m.id)}
+                style={{ ...tileBtn, border: motion === m.id ? "2px solid #ffb300" : "none" }}
               >
-                {isPlaying ? <Pause size={15} /> : <Play size={15} />} {isPlaying ? "Pause" : "Preview Ad"}
+                {m.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === "Text" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 8, padding: "0 16px" }}>
+            <input value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Brand name" style={pillInput} />
+            <input value={hookLine} onChange={(e) => setHookLine(e.target.value)} placeholder="Hook headline" style={pillInput} />
+            <div style={{ display: "flex", gap: 8 }}>
+              <input value={ctaLine} onChange={(e) => setCtaLine(e.target.value)} placeholder="Button CTA" style={{ ...pillInput, flex: 1 }} />
+              <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} style={{ width: 44, height: 44, border: 0, background: "none" }} />
+            </div>
+          </div>
+        )}
+
+        {tab === "Music" && (
+          <div className="en-panel" style={{ display: "flex", gap: 10, overflowX: "auto", padding: "8px 16px" }}>
+            {MUSIC_MOODS.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setMood(m.id)}
+                style={{ ...tileBtn, border: mood === m.id ? "2px solid #ffb300" : "none" }}
+              >
+                {m.name.replace(/^[^\w]+/, "")}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === "AI" && (
+          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 16px" }}>
+            <div style={{ fontSize: 12, color: "#aaa" }}>AI Ad Copywriter (8 Credits)</div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="e.g. sneakers 50% off..."
+                style={{ ...pillInput, flex: 1 }}
+              />
+              <button
+                onClick={generateAiAdCopy}
+                disabled={aiLoading}
+                style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 18px", cursor: "pointer" }}
+              >
+                {aiLoading ? "..." : "Write"}
               </button>
             </div>
           </div>
+        )}
 
-          {/* Right: Ad Motion, AI Copywriter & Brand Text */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={glassCard}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontSize: 13, fontWeight: 800, color: "#f59e0b" }}>
-                <Sparkles size={16} /> AI Commercial Copywriter (1 Credit)
-              </div>
-              <div style={{ display: "flex", gap: 6 }}>
-                <input
-                  type="text"
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  placeholder="Describe product (e.g., 'wireless earbuds 40% off')"
-                  style={inputStyle}
-                />
-                <button
-                  onClick={generateAiAdCopy}
-                  disabled={aiLoading}
-                  style={{ background: "#f59e0b", color: "#000", border: 0, borderRadius: 10, padding: "0 14px", fontWeight: 800, fontSize: 12, cursor: "pointer" }}
-                >
-                  {aiLoading ? "..." : "Write"}
-                </button>
-              </div>
-            </div>
-
-            <div style={glassCard}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontSize: 13, fontWeight: 800 }}>
-                <ShoppingBag size={15} color="#a855f7" /> Commercial Camera Motion
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                {AD_MOTIONS.map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setMotion(m.id)}
-                    style={{
-                      background: motion === m.id ? "rgba(168,85,247,0.22)" : "rgba(255,255,255,0.04)",
-                      border: motion === m.id ? "1px solid #a855f7" : "1px solid rgba(255,255,255,0.08)",
-                      borderRadius: 12,
-                      padding: 10,
-                      textAlign: "left",
-                      color: "#fff",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div style={{ fontSize: 12, fontWeight: 800 }}>{m.name}</div>
-                    <div style={{ fontSize: 10, color: "#94a3b8" }}>{m.tag}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ ...glassCard, display: "flex", flexDirection: "column", gap: 8 }}>
-              <input type="text" value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Brand Name" style={inputStyle} />
-              <input type="text" value={hookLine} onChange={(e) => setHookLine(e.target.value)} placeholder="Hook Headline" style={inputStyle} />
-              <div style={{ display: "flex", gap: 8 }}>
-                <input type="text" value={ctaLine} onChange={(e) => setCtaLine(e.target.value)} placeholder="Call to Action" style={inputStyle} />
-                <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} style={{ width: 42, height: 36, border: 0, background: "none" }} />
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#94a3b8" }}>
-                <Music size={14} color="#10b981" />
-                <select value={mood} onChange={(e) => setMood(e.target.value)} style={inputStyle}>
-                  {MUSIC_MOODS.map((m) => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div style={{ fontSize: 12, color: "#fbbf24" }}>{status}</div>
-          </div>
+        {/* Bottom 4 Native Tabs */}
+        <div style={{ display: "flex", justifyContent: "space-around", borderTop: "1px solid #2b2b2b" }}>
+          {[
+            { id: "Motion" as const, icon: <ShoppingBag size={20} /> },
+            { id: "Text" as const, icon: <Type size={20} /> },
+            { id: "Music" as const, icon: <Music size={20} /> },
+            { id: "AI" as const, icon: <Sparkles size={20} /> },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              style={{
+                border: 0,
+                background: "none",
+                width: 64,
+                height: 56,
+                fontSize: 12,
+                fontWeight: 600,
+                color: tab === item.id ? "#ffb300" : "#aaa",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                cursor: "pointer",
+              }}
+            >
+              {item.icon}
+              {item.id}
+            </button>
+          ))}
         </div>
       </div>
+
       <audio ref={musicRef} loop style={{ display: "none" }} />
     </div>
   );
 }
 
-const glassCard: React.CSSProperties = {
-  background: "rgba(15, 23, 42, 0.55)",
-  backdropFilter: "blur(16px)",
-  border: "1px solid rgba(255,255,255,0.08)",
-  borderRadius: 18,
-  padding: 14,
-};
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  boxSizing: "border-box",
-  background: "rgba(0,0,0,0.45)",
+const tileBtn: React.CSSProperties = {
+  flex: "none",
+  border: 0,
   color: "#fff",
-  border: "1px solid rgba(255,255,255,0.12)",
-  borderRadius: 10,
-  padding: "8px 10px",
   fontSize: 13,
+  width: 76,
+  height: 76,
+  borderRadius: 10,
+  background: "#333",
+  cursor: "pointer",
+  padding: 6,
 };
 
-
-
+const pillInput: React.CSSProperties = {
+  height: 44,
+  border: 0,
+  borderRadius: 24,
+  background: "#333",
+  color: "#fff",
+  padding: "0 16px",
+  fontSize: 14,
+};
