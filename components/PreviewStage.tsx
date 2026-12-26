@@ -97,7 +97,7 @@ export default function PreviewStage({
           }
         }
 
-        if (ctx && !v.seeking) {
+        if (ctx) {
           ctx.fillStyle = "#05070c";
           ctx.fillRect(0, 0, targetW, targetH);
 
