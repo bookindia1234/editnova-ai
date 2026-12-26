@@ -166,12 +166,19 @@ export default function AiDirectorPage() {
     }
   };
 
+    const getPromptCost = (text: string) => {
+    if (/everything|viral|full edit|poora|sab kuch/i.test(text)) return 10;
+    if (/zoom|dolly|pan|camera|hook|suspense/i.test(text)) return 5;
+    return 2;
+  };
+
   const applyAiPrompt = async () => {
     if (!prompt.trim() || !duration) return setStatus("Upload a video and type your instruction first.");
-    if (!spendAiCredits(1)) return setStatus("Out of AI Credits! Upgrade your monthly plan.");
+    const cost = getPromptCost(prompt);
+    if (!spendAiCredits(cost)) return setStatus(`Requires ${cost} AI Credits! Upgrade your monthly plan.`);
     setUsage(getUserUsage());
     setAiLoading(true);
-    setStatus("AI Director is styling your scene...");
+    setStatus(`AI Director is applying your ${cost}-credit edit...`);
     try {
       const res = await fetch("/api/ai-edit", {
         method: "POST",
@@ -181,6 +188,8 @@ export default function AiDirectorPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI error");
       if (data.addSuspenseHook) setSuspenseHook(true);
+      if (data.cameraMove) setCameraMove(data.cameraMove);
+      if (data.filmLook) setFilmLook(data.filmLook);
       if (data.look?.shape && data.look.shape !== "original") setAspect(data.look.shape);
       if (Array.isArray(data.captions) && data.captions[0]?.text) {
         setHookCaption(data.captions[0].text);
@@ -309,7 +318,7 @@ export default function AiDirectorPage() {
                 disabled={aiLoading}
                 style={{ width: "100%", background: "linear-gradient(135deg, #f59e0b, #ea580c)", color: "#000", border: 0, borderRadius: 12, padding: "11px", fontWeight: 900, fontSize: 13, cursor: "pointer" }}
               >
-                {aiLoading ? "Directing Scene..." : "Apply AI Magic (1 Credit)"}
+                {aiLoading ? "Directing Scene..." : `Apply AI Magic (${getPromptCost(prompt)} Credits)`}
               </button>
             </div>
 
