@@ -495,46 +495,39 @@ export default function FullStudioPage() {
 
   return (
     <div style={{ minHeight: "100vh", background: "#07090f", color: "#f8fafc", padding: "12px 14px" }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <Link href="/dashboard" style={{ color: "#94a3b8", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
-            <ArrowLeft size={16} /> Dashboard
+            <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
+        {/* Clean Single-Row Top Bar */}
+        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+          <Link href="/dashboard" style={{ color: "#94a3b8", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700 }}>
+            <ArrowLeft size={16} /> Back
           </Link>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            <button onClick={undo} disabled={!past.length} style={iconBtn}><Undo2 size={15} /></button>
-            <button onClick={redo} disabled={!future.length} style={iconBtn}><Redo2 size={15} /></button>
-            <button
-              onClick={async () => {
-                await saveProjectLocal({ id: projectId, name: projectName, updatedAt: Date.now(), project });
-                setStatus("Project saved to Dashboard!");
-              }}
-              style={iconBtn}
-            >
-              <Save size={15} />
-            </button>
-            <button onClick={exportVideo} disabled={exporting} style={{ background: "#f59e0b", color: "#000", border: 0, borderRadius: 10, padding: "8px 14px", fontWeight: 800, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Download size={15} /> {exporting ? "Exporting..." : `Export (${usage.limits.maxRes})`}
+            <label style={{ ...iconBtn, borderColor: "#f59e0b", color: "#fbbf24" }}>
+              <Upload size={14} /> + Video
+              <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
+            </label>
+            <label style={{ ...iconBtn, borderColor: "#a855f7", color: "#d8b4fe" }}>
+              <Upload size={14} /> + Photos
+              <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} style={{ display: "none" }} />
+            </label>
+            <button onClick={undo} disabled={!past.length} style={iconBtn}><Undo2 size={14} /></button>
+            <button onClick={redo} disabled={!future.length} style={iconBtn}><Redo2 size={14} /></button>
+            <button onClick={exportVideo} disabled={exporting} style={{ background: "#f59e0b", color: "#000", border: 0, borderRadius: 10, padding: "8px 12px", fontWeight: 800, fontSize: 12, cursor: "pointer" }}>
+              {exporting ? "..." : "Export"}
             </button>
           </div>
         </header>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <label style={uploadPill}>
-            <Upload size={15} color="#f59e0b" /> Upload Video
-            <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
-          </label>
-          <label style={uploadPill}>
-            <Upload size={15} color="#a855f7" /> Product Photos (Ad Reel)
-            <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} style={{ display: "none" }} />
-          </label>
-          {exportUrl && (
-            <a href={exportUrl} download={`${projectName}_${Date.now()}.webm`} style={{ background: "#10b981", color: "#000", textDecoration: "none", borderRadius: 10, padding: "8px 14px", fontWeight: 800, fontSize: 13 }}>
-              Download Video
-            </a>
-          )}
-        </div>
+        {exportUrl && (
+          <a href={exportUrl} download={`${projectName}_${Date.now()}.webm`} style={{ background: "#10b981", color: "#000", textDecoration: "none", borderRadius: 10, padding: "10px", fontWeight: 800, fontSize: 13, textAlign: "center" }}>
+            Download Exported Video
+          </a>
+        )}
 
-        <PreviewStage
+        {/* Sticky Video Preview (Always Visible While Dragging Timeline) */}
+        <div style={{ position: "sticky", top: 6, zIndex: 20, background: "#07090f", paddingBottom: 4 }}>
+          
+          <PreviewStage
           videoRef={videoRef}
           photoElsRef={photoElsRef}
           overlayElsRef={overlayElsRef}
