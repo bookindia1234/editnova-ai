@@ -21,7 +21,9 @@ Return JSON with captions (3 punchy ad hooks across [0, duration]), look setting
 3. "video" (Full Video Editor):
 Return ONLY valid JSON matching:
 {
-  "addSuspenseHook": boolean,
+    "addSuspenseHook": boolean,
+  "cameraMove": "none"|"crash-zoom"|"dolly-in"|"handheld"|"whip-pan",
+  "filmLook": "clean"|"imax"|"noir"|"cyberpunk"|"kodak",
   "removeSilences": boolean,
   "enhanceVoice": boolean,
   "look": { "shape": "original"|"9:16"|"1:1"|"16:9", "speed": number, "brightness": number, "contrast": number, "saturate": number, "zoom": number, "progressBar": boolean },
