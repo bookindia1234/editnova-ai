@@ -278,8 +278,10 @@ export default function FullStudioPage() {
       }
       setThumbs(list);
     } catch {}
-    v.currentTime = 0.01;
-    setStatus(`Loaded video (${Math.round(d)}s). Ready to edit!`);
+        v.pause();
+    v.currentTime = 0;
+    setIsPlaying(false);
+    setStatus(`Loaded (${Math.round(d)}s)`);
   };
 
   const splitAtPlayhead = () => {
