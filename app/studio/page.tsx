@@ -703,8 +703,23 @@ export default function MultiTrackStudioPage() {
           )}
         </div>
       </div>
-{/* Hardware-Active Video Decoder (Prevents Android Chrome Video Freeze) */}
-);
+            {/* Hardware-Active Video Decoder (Prevents Android Chrome Video Freeze) */}
+      <video
+        ref={videoRef}
+        onLoadedMetadata={onVideoLoaded}
+        onEnded={stopPlayback}
+        onSeeking={() => {
+          if (recorderRef.current?.state === "recording") recorderRef.current.pause();
+        }}
+        onSeeked={() => {
+          if (recorderRef.current?.state === "paused") recorderRef.current.resume();
+        }}
+        playsInline
+        style={{ position: "fixed", width: 2, height: 2, opacity: 0.001, pointerEvents: "none" }}
+      />
+      <audio ref={musicRef} loop style={{ display: "none" }} />
+    </div>
+  );
 }
 const iconBtn: React.CSSProperties = {
 background: "rgba(255,255,255,0.06)",
