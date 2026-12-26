@@ -666,87 +666,105 @@ export default function NativeStudioPage() {
             </div>
           </div>
         )}
-
-        {tab === "AI" && (
+                {tab === "AI" && (
           <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
             <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
               <button onClick={() => runAiEdit("Make a viral 9:16 Short")} style={tileBtn}>Make a Short</button>
-<button onClick={() => runAiEdit("Add viral captions")} style={tileBtn}>Add captions
-<button onClick={() => runAiEdit("Do everything to make this viral")} style={tileBtn}>Full Viral
+              <button onClick={() => runAiEdit("Add viral captions")} style={tileBtn}>Add captions</button>
+              <button onClick={() => runAiEdit("Do everything to make this viral")} style={tileBtn}>Full Viral</button>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder="Type your edit…"
+                style={{ ...pillInput, flex: 1 }}
+              />
+              <button
+                onClick={() => runAiEdit()}
+                disabled={aiLoading}
+                style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 18px", cursor: "pointer" }}
+              >
+                {aiLoading ? "..." : "Go"}
+              </button>
+            </div>
+          </div>
+        )}
 
-<div style={{ display: "flex", gap: 8 }}>
-<input
-value={aiPrompt}
-onChange={(e) => setAiPrompt(e.target.value)}
-placeholder="Type your edit…"
-style={{ ...pillInput, flex: 1 }}
-/>
-<button
-onClick={() => runAiEdit()}
-disabled={aiLoading}
-style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 18px", cursor: "pointer" }}
->
-{aiLoading ? "..." : "Go"}
+        {/* Bottom 7 Native Tabs */}
+        <div style={{ display: "flex", justifyContent: "space-around", overflowX: "auto", borderTop: "1px solid #2b2b2b" }}>
+          {[
+            { id: "Trim" as const, icon: <Scissors size={20} /> },
+            { id: "Music" as const, icon: <Music size={20} /> },
+            { id: "Text" as const, icon: <Type size={20} /> },
+            { id: "Adjust" as const, icon: <Sliders size={20} /> },
+            { id: "Filter" as const, icon: <Palette size={20} /> },
+            { id: "Frame" as const, icon: <Maximize2 size={20} /> },
+            { id: "AI" as const, icon: <Sparkles size={20} /> },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              style={{
+                flex: "none",
+                border: 0,
+                background: "none",
+                width: 54,
+                height: 56,
+                fontSize: 12,
+                fontWeight: 600,
+                color: tab === item.id ? "#ffb300" : "#aaa",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                cursor: "pointer",
+              }}
+            >
+              {item.icon}
+              {item.id}
+            </button>
+          ))}
+        </div>
+      </div>
 
-
-
-)}
-{/* Bottom 7 Native Tabs */}
-<div style={{ display: "flex", justifyContent: "space-around", overflowX: "auto", borderTop: "1px solid #2b2b2b" }}>
-{[
-{ id: "Trim" as const, icon:  },
-{ id: "Music" as const, icon:  },
-{ id: "Text" as const, icon:  },
-{ id: "Adjust" as const, icon:  },
-{ id: "Filter" as const, icon:  },
-{ id: "Frame" as const, icon:  },
-{ id: "AI" as const, icon:  },
-].map((item) => (
-<button
-key={item.id}
-onClick={() => setTab(item.id)}
-style={{
-flex: "none",
-border: 0,
-background: "none",
-width: 54,
-height: 56,
-fontSize: 12,
-fontWeight: 600,
-color: tab === item.id ? "#ffb300" : "#aaa",
-display: "flex",
-flexDirection: "column",
-alignItems: "center",
-justifyContent: "center",
-gap: 4,
-cursor: "pointer",
-}}
->
-{item.icon}
-{item.id}
-
-))}
-
-);
+      <video
+        ref={videoRef}
+        onLoadedMetadata={onVideoLoaded}
+        onEnded={stopPlayback}
+        onSeeking={() => { if (recorderRef.current?.state === "recording") recorderRef.current.pause(); }}
+        onSeeked={() => { if (recorderRef.current?.state === "paused") recorderRef.current.resume(); }}
+        playsInline
+        style={{ position: "fixed", width: 2, height: 2, opacity: 0.001, pointerEvents: "none" }}
+      />
+      <audio ref={musicRef} loop style={{ display: "none" }} />
+    </div>
+  );
 }
+
 const tileBtn: React.CSSProperties = {
-flex: "none",
-border: 0,
-color: "#fff",
-fontSize: 13,
-width: 76,
-height: 76,
-borderRadius: 10,
-background: "#333",
-cursor: "pointer",
-padding: 6,
+  flex: "none",
+  border: 0,
+  color: "#fff",
+  fontSize: 13,
+  width: 76,
+  height: 76,
+  borderRadius: 10,
+  background: "#333",
+  cursor: "pointer",
+  padding: 6,
 };
+
 const pillInput: React.CSSProperties = {
-height: 46,
-border: 0,
-borderRadius: 24,
-background: "#333",
-color: "#fff",
-padding: "0 18px",
-fontSize: 15,
+  height: 46,
+  border: 0,
+  borderRadius: 24,
+  background: "#333",
+  color: "#fff",
+  padding: "0 18px",
+  fontSize: 15,
 };
+
+
+        
