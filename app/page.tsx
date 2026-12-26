@@ -85,7 +85,7 @@ export default function LandingPage() {
         <div style={{ background: "#0e131f", border: "1px solid #1e293b", borderRadius: 22, padding: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#94a3b8", marginBottom: 10 }}>
             <span>Drag slider to compare Raw Footage vs. EditNova AI</span>
-            <strong style={{ color: "#f59e0b" }}>{sliderPos}% AI Enhanced</strong>
+            <strong style={{ color: "#f59e0b" }}>{100 - sliderPos}% AI Enhanced</strong>
           </div>
 
           <div style={{ position: "relative", height: 240, borderRadius: 14, overflow: "hidden", background: "#05070c", userSelect: "none" }}>
@@ -117,7 +117,7 @@ export default function LandingPage() {
                 justifyContent: "center",
               }}
             >
-              <div style={{ width: 320, textAlign: "center", padding: 16 }}>
+              <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "min(85vw, 760px)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16, textAlign: "center" }}>
                 <span style={{ background: "#334155", color: "#cbd5e1", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 99 }}>
                   RAW GALLERY VIDEO
                 </span>
@@ -145,7 +145,7 @@ export default function LandingPage() {
             {/* 4 Core Superpowers Grid */}
       <section style={{ maxWidth: 1100, margin: "0 auto 56px", padding: "0 16px" }}>
         <h2 style={{ textAlign: "center", fontSize: "clamp(24px, 4vw, 34px)", marginBottom: 28 }}>
-          Everything Your Phone Gallery Can’t Do
+          Turn Hours of Manual Editing Into One Simple Prompt
         </h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
           {[
