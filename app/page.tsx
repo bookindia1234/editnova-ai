@@ -80,68 +80,53 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Interactive Before vs. After AI Demo Slider */}
+            {/* Animated Live AI Studio Showcase */}
       <section className="anim-delay" style={{ maxWidth: 820, margin: "0 auto 56px", padding: "0 16px" }}>
-        <div style={{ background: "#0e131f", border: "1px solid #1e293b", borderRadius: 22, padding: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#94a3b8", marginBottom: 10 }}>
-            <span>Drag slider to compare Raw Footage vs. EditNova AI</span>
-            <strong style={{ color: "#f59e0b" }}>{100 - sliderPos}% AI Enhanced</strong>
+        <div style={{ background: "#0e131f", border: "1px solid #1e293b", borderRadius: 22, padding: 18, boxShadow: "0 20px 50px rgba(0,0,0,0.5)" }}>
+          {/* Top Mockup Header */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <div style={{ display: "flex", gap: 6 }}>
+              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#ef4444" }} />
+              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#f59e0b" }} />
+              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#10b981" }} />
+            </div>
+            <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 700 }}>LIVE AI WORKFLOW PREVIEW</span>
           </div>
 
-          <div style={{ position: "relative", height: 240, borderRadius: 14, overflow: "hidden", background: "#05070c", userSelect: "none" }}>
-            {/* Right Layer: EditNova AI Output */}
-            <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, #1e1b4b, #31102f)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 20, textAlign: "center" }}>
-              <span style={{ background: "#f59e0b", color: "#000", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 99, marginBottom: 10 }}>
-                ✨ EDITNOVA AI OUTPUT (9:16 VIRAL REEL)
-              </span>
-              <div style={{ fontSize: "clamp(20px, 4vw, 30px)", fontWeight: 900, color: "#facc15", textShadow: "0 3px 12px rgba(0,0,0,0.8)" }}>
-                “WAIT FOR THE ENDING 🔥”
-              </div>
-              <p style={{ fontSize: 12, color: "#e2e8f0", marginTop: 8 }}>
-                Dead air removed • Studio Mic Enhancer ON • Auto Beat Music • Zoom Captions
-              </p>
+          {/* Animated Video Preview Box */}
+          <div style={{ background: "linear-gradient(135deg, #1e1b4b, #31102f)", borderRadius: 16, padding: "28px 16px", textAlign: "center", border: "1px solid rgba(245,158,11,0.3)", marginBottom: 14 }}>
+            <span style={{ background: "#f59e0b", color: "#000", fontSize: 11, fontWeight: 900, padding: "4px 12px", borderRadius: 99 }}>
+              🔥 SUSPENSE HOOK + 9:16 REEL
+            </span>
+            <div style={{ fontSize: "clamp(22px, 4.5vw, 32px)", fontWeight: 900, color: "#facc15", margin: "14px 0 8px", textShadow: "0 4px 14px rgba(0,0,0,0.8)" }}>
+              “WAIT FOR THE ENDING 🔥”
             </div>
-
-            {/* Left Layer: Raw Boring Footage (Clipped by Slider) */}
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: `${sliderPos}%`,
-                overflow: "hidden",
-                background: "#111827",
-                borderRight: "3px solid #f59e0b",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "min(85vw, 760px)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 16, textAlign: "center" }}>
-                <span style={{ background: "#334155", color: "#cbd5e1", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 99 }}>
-                  RAW GALLERY VIDEO
-                </span>
-                <div style={{ fontSize: 18, fontWeight: 700, color: "#64748b", marginTop: 12 }}>
-                  “Umm... uhh... let me check...”
-                </div>
-                <p style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>
-                  Long awkward pauses • No captions • Echoey room audio
-                </p>
-              </div>
+            <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap", fontSize: 11, color: "#e2e8f0" }}>
+              <span style={{ background: "rgba(0,0,0,0.45)", padding: "4px 10px", borderRadius: 8 }}>✂️ Pauses Removed</span>
+              <span style={{ background: "rgba(0,0,0,0.45)", padding: "4px 10px", borderRadius: 8 }}>🎙️ Studio Mic ON</span>
+              <span style={{ background: "rgba(0,0,0,0.45)", padding: "4px 10px", borderRadius: 8 }}>🎵 Beat Synced</span>
             </div>
           </div>
 
-          <input
-            type="range"
-            min={5}
-            max={95}
-            value={sliderPos}
-            onChange={(e) => setSliderPos(Number(e.target.value))}
-            aria-label="Compare Before and After"
-            style={{ width: "100%", marginTop: 12, accentColor: "#f59e0b", cursor: "ew-resize" }}
-          />
+          {/* Animated Multi-Track Visual Bars */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
+            <div style={{ height: 18, borderRadius: 6, background: "linear-gradient(90deg, #3b82f6 65%, #f59e0b 65%)", opacity: 0.9 }} />
+            <div style={{ height: 12, width: "78%", marginLeft: "10%", borderRadius: 6, background: "#0284c7" }} />
+            <div style={{ height: 12, width: "55%", marginLeft: "25%", borderRadius: 6, background: "#9333ea" }} />
+          </div>
+
+          {/* Prompt Bar */}
+          <div style={{ background: "#07090f", border: "1px solid #334155", borderRadius: 12, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 12, color: "#cbd5e1" }}>
+              💬 <em style={{ color: "#fbbf24" }}>“Add suspense hook at start, remove pauses, and make 9:16 reel”</em>
+            </span>
+            <span style={{ background: "#10b981", color: "#000", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 8, flexShrink: 0 }}>
+              Done in 4s
+            </span>
+          </div>
         </div>
       </section>
+
             {/* 4 Core Superpowers Grid */}
       <section style={{ maxWidth: 1100, margin: "0 auto 56px", padding: "0 16px" }}>
         <h2 style={{ textAlign: "center", fontSize: "clamp(24px, 4vw, 34px)", marginBottom: 28 }}>
