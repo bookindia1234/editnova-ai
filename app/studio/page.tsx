@@ -115,36 +115,37 @@ export default function NativeStudioPage() {
     setFuture((f) => f.slice(1));
     setProject(next);
   };
+    const initAudio = () => {
+    try {
+      if (!acRef.current && videoRef.current && musicRef.current) {
+        const ac = new AudioContext();
+        const dest = ac.createMediaStreamDestination();
+        const vSrc = ac.createMediaElementSource(videoRef.current);
+        const comp = ac.createDynamicsCompressor();
+        comp.threshold.value = -24;
+        comp.ratio.value = 12;
+        const vGain = ac.createGain();
+        vSrc.connect(comp);
+        comp.connect(vGain);
+        vGain.connect(ac.destination);
+        vGain.connect(dest);
 
-  const initAudio = () => {
-    if (!acRef.current && videoRef.current && musicRef.current) {
-      const ac = new AudioContext();
-      const dest = ac.createMediaStreamDestination();
-      const vSrc = ac.createMediaElementSource(videoRef.current);
-      const comp = ac.createDynamicsCompressor();
-      comp.threshold.value = -24;
-      comp.ratio.value = 12;
-      const vGain = ac.createGain();
-      vSrc.connect(comp);
-      comp.connect(vGain);
-      vGain.connect(ac.destination);
-      vGain.connect(dest);
+        const mSrc = ac.createMediaElementSource(musicRef.current);
+        const mGain = ac.createGain();
+        mSrc.connect(mGain);
+        mGain.connect(ac.destination);
+        mGain.connect(dest);
 
-      const mSrc = ac.createMediaElementSource(musicRef.current);
-      const mGain = ac.createGain();
-      mSrc.connect(mGain);
-      mGain.connect(ac.destination);
-      mGain.connect(dest);
-
-      acRef.current = ac;
-      destRef.current = dest;
-      voiceGainRef.current = vGain;
-      musicGainRef.current = mGain;
-      compressorRef.current = comp;
-    }
-    acRef.current?.resume();
+        acRef.current = ac;
+        destRef.current = dest;
+        voiceGainRef.current = vGain;
+        musicGainRef.current = mGain;
+        compressorRef.current = comp;
+      }
+      if (acRef.current?.state === "suspended") acRef.current.resume();
+    } catch {}
   };
-
+  
   useEffect(() => {
     if (voiceGainRef.current) voiceGainRef.current.gain.value = project.look.voiceVol;
     if (musicGainRef.current) musicGainRef.current.gain.value = project.look.musicVol;
@@ -388,7 +389,7 @@ export default function NativeStudioPage() {
     setIsPlaying(true);
   };
   return (
-    <div style={{ width: "100%", maxWidth: 460, minHeight: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflowY: "auto" }}>
+    <div style={{ width: "100%", maxWidth: 460, minHeight: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflowY: "auto", paddingBottom: 24 }}>
       <style>{`
         @keyframes up { from { transform: translateY(32px); opacity: 0; } }
         .en-panel { animation: up .22s ease-out; }
@@ -415,7 +416,7 @@ export default function NativeStudioPage() {
       </div>
 
       {/* Video Screen Stage */}
-      <div style={{ flex: 1, minHeight: 0, margin: "0 18px", background: "#1a1a1a", borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
+      <div style={{ height: "44vh", minHeight: 300, margin: "0 16px", background: "#1a1a1a", borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
         {duration > 0 ? (
           <PreviewStage
             videoRef={videoRef}
@@ -471,7 +472,7 @@ export default function NativeStudioPage() {
         </div>
       </div>
       {/* 270px Bottom Drawer */}
-      <div style={{ height: 275, background: "#1d1d1d", display: "flex", flexDirection: "column", justifyContent: "space-between", paddingTop: 12 }}>
+      <div style={{ background: "#1d1d1d", borderRadius: "18px 18px 0 0", display: "flex", flexDirection: "column", gap: 14, paddingTop: 14, marginTop: 6 }}>
         {status && <div style={{ textAlign: "center", fontSize: 11, color: "#ffb300", marginBottom: 2 }}>{status}</div>}
 
         {tab === "Trim" && (
