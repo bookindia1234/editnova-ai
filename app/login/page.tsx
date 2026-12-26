@@ -20,7 +20,7 @@ export default function EmailOtpLoginPage() {
     try {
       await sendEmailOtp(email);
       setStep("otp");
-      setMsg(`6-digit OTP sent to ${email}. Check your inbox (and spam folder).`);
+      setMsg(`Verification link sent to ${email}! Open your email and tap the link to sign in instantly.`);
     } catch (err: any) {
       setMsg(err?.message || "Could not send OTP.");
     } finally {
