@@ -4,13 +4,13 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, Play, Pause, Undo2, Redo2, Download, Upload, Scissors, Trash2,
-  Sparkles, Type, Film, Music, Mic, Save
+  Type, Film, Music, Mic, Save
 } from "lucide-react";
 import { FontStyle, LookState, MemeAsset, ProjectState, TransitionType } from "@/app/types";
 import PreviewStage from "@/components/PreviewStage";
 import MultiTrackTimeline from "@/components/MultiTrackTimeline";
 import { BUILTIN_SFX, playBuiltinSfx } from "@/utils/sfxEngine";
-import { getUserUsage, recordVideoExport, saveProjectLocal, spendAiCredits } from "@/utils/projectStore";
+import { getUserUsage, recordVideoExport, saveProjectLocal } from "@/utils/projectStore";
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
@@ -27,11 +27,10 @@ const DEFAULT_LOOK: LookState = {
 
 const TRANSITIONS: Array<TransitionType> = ["none", "fade", "slide-left", "slide-up", "zoom", "zoom-out", "circle"];
 
-export default function FullStudioPage() {
+export default function MultiTrackStudioPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const photoElsRef = useRef<Array<HTMLImageElement>>([]);
   const overlayElsRef = useRef<Record<string, HTMLVideoElement | HTMLAudioElement>>({});
   const recorderRef = useRef<MediaRecorder | null>(null);
 
@@ -44,7 +43,7 @@ export default function FullStudioPage() {
 
   const [usage, setUsage] = useState(getUserUsage());
   const [projectId] = useState(() => `proj_${Date.now()}`);
-  const [projectName, setProjectName] = useState("Untitled Edit");
+  const [projectName, setProjectName] = useState("Studio Edit");
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -52,8 +51,8 @@ export default function FullStudioPage() {
   const [thumbs, setThumbs] = useState<Array<string>>([]);
   const [selectedSegId, setSelectedSegId] = useState<string | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<{ type: "caption" | "overlay"; id: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<"ai" | "text" | "meme" | "audio">("ai");
-  const [status, setStatus] = useState("Upload a video or product photos to start editing.");
+  const [activeTab, setActiveTab] = useState<"text" | "meme" | "audio">("text");
+  const [status, setStatus] = useState("Tap + Video at the top right to start.");
   const [exporting, setExporting] = useState(false);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
 
@@ -68,36 +67,22 @@ export default function FullStudioPage() {
   const [past, setPast] = useState<Array<string>>([]);
   const [future, setFuture] = useState<Array<string>>([]);
 
-  // Meme & SFX Library (Pre-loaded with Built-In SFX)
   const [memeLib, setMemeLib] = useState<Array<MemeAsset>>(
     BUILTIN_SFX.map((s) => ({ id: s.id, name: s.name, kind: "builtin-sfx", url: "" }))
   );
   const [selectedMemeId, setSelectedMemeId] = useState(BUILTIN_SFX[0].id);
   const [memeChroma, setMemeChroma] = useState(false);
 
-  // Text Controls
   const [capText, setCapText] = useState("");
   const [capFont, setCapFont] = useState<FontStyle>("impact");
   const [capColor, setCapColor] = useState("#ffffff");
   const [capBg, setCapBg] = useState("");
   const [capAnim, setCapAnim] = useState<"none" | "pop" | "fade" | "slide">("pop");
 
-  // AI Director
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
-
   useEffect(() => {
     setUsage(getUserUsage());
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("mode") === "photo-reel") {
-        setProject((p) => ({ ...p, mode: "photo-reel", look: { ...p.look, shape: "9:16", progressBar: true } }));
-        setStatus("Photo-to-Brand-Reel mode ready! Upload 1 to 5 product photos.");
-      }
-    }
   }, []);
-
-  const pushHistory = (curr: ProjectState) => {
+    const pushHistory = (curr: ProjectState) => {
     setPast((p) => [...p.slice(-20), JSON.stringify(curr)]);
     setFuture([]);
   };
@@ -154,14 +139,13 @@ export default function FullStudioPage() {
     if (videoRef.current) videoRef.current.playbackRate = project.look.speed;
   }, [project.look]);
 
-  // Trigger Built-in SFX & Music during playback
   useEffect(() => {
     if (!isPlaying || !acRef.current) {
       playedSfxRef.current.clear();
       return;
     }
     for (const ov of project.overlays) {
-      if (ov.assetId.startsWith("sfx_") && Math.abs(currentTime - ov.start) < 0.12 && !playedSfxRef.current.has(ov.id)) {
+      if (ov.assetId.startsWith("sfx_") && Math.abs(currentTime - ov.start) < 0.16 && !playedSfxRef.current.has(ov.id)) {
         playedSfxRef.current.add(ov.id);
         playBuiltinSfx(ov.assetId, acRef.current, destRef.current);
       }
@@ -180,76 +164,40 @@ export default function FullStudioPage() {
 
   const togglePlay = async () => {
     const v = videoRef.current;
-    if (!v || !duration) return setStatus("Upload a video or product photos first.");
+    if (!v || !duration) return setStatus("Upload a video first.");
     if (!v.paused) return stopPlayback();
     initAudio();
-    if (v.currentTime >= duration - 0.1) v.currentTime = project.segs[0]?.start || 0;
+    if (v.currentTime >= duration - 0.15) v.currentTime = project.segs[0]?.start || 0;
     if (project.music.length > 0 && musicRef.current) {
       musicRef.current.src = project.music[0].url;
       musicRef.current.play().catch(() => {});
     }
-    await v.play();
-    setIsPlaying(true);
+    try {
+      await v.play();
+      setIsPlaying(true);
+    } catch {
+      setStatus("Tap Play again to start video.");
+    }
   };
 
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (!f || !videoRef.current) return;
+    const v = videoRef.current;
+    if (!f || !v) return;
     stopPlayback();
     setVideoFile(f);
     setProjectName(f.name.replace(/\.\w+$/, ""));
-    photoElsRef.current = [];
-    videoRef.current.src = URL.createObjectURL(f);
-  };
-
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 5);
-    if (!files.length || !videoRef.current) return;
-    if (!usage.limits.canPhotoReel) {
-      window.location.href = "/pricing";
-      return;
-    }
-    stopPlayback();
-    const imgs: Array<HTMLImageElement> = [];
-    const thumbUrls: Array<string> = [];
-    for (const f of files) {
-      const url = URL.createObjectURL(f);
-      const img = new Image();
-      img.src = url;
-      await new Promise((r) => (img.onload = r));
-      imgs.push(img);
-      thumbUrls.push(url);
-    }
-    photoElsRef.current = imgs;
-    setThumbs(thumbUrls);
-    const totalDur = Math.max(6, imgs.length * 3);
-    setDuration(totalDur);
-
-    const dummy = document.createElement("canvas");
-    dummy.width = 16;
-    dummy.height = 16;
-    videoRef.current.srcObject = dummy.captureStream(10);
-
-    setProject({
-      mode: "photo-reel",
-      look: { ...DEFAULT_LOOK, shape: "9:16", progressBar: true },
-      segs: [{ id: "seg_photo", start: 0, end: totalDur, transition: "fade" }],
-      captions: [
-        { id: "c1", text: "STOP SCROLLING 🔥", start: 0, end: 2.5, x: 0.5, y: 0.2, scale: 1.1, rotation: 0, font: "impact", color: "#facc15", bgColor: "#000000", anim: "pop" },
-        { id: "c2", text: "SHOP NOW • LIMITED STOCK", start: 2.5, end: totalDur, x: 0.5, y: 0.82, scale: 0.95, rotation: 0, font: "modern", color: "#ffffff", bgColor: "#dc2626", anim: "slide" },
-      ],
-      overlays: [],
-      music: [],
-    });
-    setStatus(`Loaded ${imgs.length} product photo(s)! Customize text or ask AI to write ad hooks.`);
+    setExportUrl(null);
+    v.src = URL.createObjectURL(f);
+    v.load();
   };
 
   const onVideoLoaded = async () => {
     const v = videoRef.current;
-    if (!v || project.mode === "photo-reel") return;
+    if (!v) return;
     const d = isFinite(v.duration) ? v.duration : 0;
     if (d > usage.limits.maxDurationSec) {
-      setStatus(`Your ${usage.limits.name} plan allows up to ${Math.round(usage.limits.maxDurationSec / 60)} min videos. Upgrade for longer videos.`);
+      setStatus(`Your ${usage.limits.name} plan allows up to ${Math.round(usage.limits.maxDurationSec / 60)} min videos.`);
       return;
     }
     setDuration(d);
@@ -263,22 +211,22 @@ export default function FullStudioPage() {
     });
     try {
       const c = document.createElement("canvas");
-      c.width = 120;
-      c.height = 68;
+      c.width = 110;
+      c.height = 62;
       const ctx = c.getContext("2d");
       const list: Array<string> = [];
-      for (let i = 0; i < 8; i++) {
-        v.currentTime = Math.min(d - 0.05, (i + 0.5) * (d / 8));
+      for (let i = 0; i < 6; i++) {
+        v.currentTime = Math.min(d - 0.05, (i + 0.5) * (d / 6));
         await new Promise<void>((res) => {
           v.addEventListener("seeked", () => res(), { once: true });
-          setTimeout(res, 350);
+          setTimeout(res, 300);
         });
         ctx?.drawImage(v, 0, 0, c.width, c.height);
-        list.push(c.toDataURL("image/jpeg", 0.65));
+        list.push(c.toDataURL("image/jpeg", 0.6));
       }
       setThumbs(list);
     } catch {}
-        v.pause();
+    v.pause();
     v.currentTime = 0;
     setIsPlaying(false);
     setStatus(`Loaded (${Math.round(d)}s)`);
@@ -313,15 +261,14 @@ export default function FullStudioPage() {
       segs: project.segs.map((s) => {
         if (s.id !== segId) return s;
         const nextT = TRANSITIONS[(TRANSITIONS.indexOf(s.transition) + 1) % TRANSITIONS.length];
-        setStatus(`Clip transition set to: ${nextT.toUpperCase()}`);
+        setStatus(`Transition: ${nextT.toUpperCase()}`);
         return { ...s, transition: nextT };
       }),
     });
   };
+
   const removeSilences = async () => {
     if (!videoFile) return setStatus("Upload a video first.");
-    const maxBytes = (/Android|iPhone|iPad/i.test(navigator.userAgent) ? 120 : 450) * 1024 * 1024;
-    if (videoFile.size > maxBytes) return setStatus("File too large for phone RAM silence scan—use Split or AI cuts.");
     setStatus("Scanning audio for pauses...");
     try {
       const ac = new AudioContext();
@@ -362,92 +309,9 @@ export default function FullStudioPage() {
         );
       });
       setProject({ ...project, segs });
-      setStatus(`Removed ${gaps.length} silent pause(s)!`);
+      setStatus(`Removed ${gaps.length} pause(s)!`);
     } catch {
       setStatus("Could not analyze audio.");
-    }
-  };
-
-  const runAiDirector = async () => {
-    if (!aiPrompt.trim() || !duration) return setStatus("Upload media and type what you want edited.");
-    if (!spendAiCredits(1)) return setStatus("Out of AI Credits! Upgrade your monthly plan.");
-    setUsage(getUserUsage());
-    setAiLoading(true);
-    setStatus("AI Director is applying your edit...");
-    try {
-      const res = await fetch("/api/ai-edit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: project.mode,
-          prompt: aiPrompt,
-          duration,
-          state: project,
-          memeLibrary: memeLib.map(({ id, name, kind }) => ({ id, name, kind })),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "AI failed");
-      pushHistory(project);
-
-      let nextSegs = [...project.segs];
-      if (data.addSuspenseHook && duration > 10) {
-        const climaxStart = Math.max(2, duration * 0.72);
-        const climaxEnd = Math.min(duration, climaxStart + 4);
-        nextSegs = [
-          { id: `teaser_${Date.now()}`, start: climaxStart, end: climaxEnd, transition: "zoom", isTeaser: true },
-          ...nextSegs.map((s, i) => (i === 0 ? { ...s, transition: "circle" as TransitionType } : s)),
-        ];
-      }
-
-      const nextCaptions = Array.isArray(data.captions) && data.captions.length
-        ? data.captions.map((c: any, idx: number) => ({
-            id: `aicap_${Date.now()}_${idx}`,
-            text: String(c.text || ""),
-            start: Number(c.start || 0),
-            end: Number(c.end || Math.min(duration, 4)),
-            x: Number(c.x ?? 0.5),
-            y: Number(c.y ?? 0.8),
-            scale: Number(c.scale || 1),
-            rotation: 0,
-            font: c.font || "impact",
-            color: c.color || "#ffffff",
-            bgColor: c.bgColor || "",
-            anim: c.anim || "pop",
-          }))
-        : project.captions;
-
-      const nextOverlays = Array.isArray(data.overlays) && data.overlays.length
-        ? [
-            ...project.overlays,
-            ...data.overlays.map((o: any, idx: number) => ({
-              id: `aiov_${Date.now()}_${idx}`,
-              assetId: o.assetId || "sfx_boom",
-              start: Number(o.start || currentTime),
-              end: Math.min(duration, Number(o.start || currentTime) + 3),
-              x: 0.75,
-              y: 0.25,
-              scale: 1,
-              rotation: 0,
-              mode: String(o.assetId || "").startsWith("sfx_") ? ("audio-only" as const) : ("visual" as const),
-              chromaKey: Boolean(o.chromaKey),
-            })),
-          ]
-        : project.overlays;
-
-      setProject({
-        ...project,
-        look: { ...project.look, ...(data.look || {}), enhanceVoice: data.enhanceVoice ?? project.look.enhanceVoice },
-        segs: nextSegs,
-        captions: nextCaptions,
-        overlays: nextOverlays,
-      });
-      if (data.removeSilences) await removeSilences();
-      setStatus(data.note || "AI edit applied!");
-    } catch (err: any) {
-      setStatus(err.message || "AI Director error.");
-    } finally {
-      setAiLoading(false);
     }
   };
 
@@ -463,10 +327,10 @@ export default function FullStudioPage() {
     stopPlayback();
     setExporting(true);
     setExportUrl(null);
-    setStatus("Rendering your video... Keep this tab open.");
+    setStatus("Exporting video...");
 
     v.currentTime = project.segs[0]?.start || 0;
-    await new Promise((r) => setTimeout(r, 350));
+    await new Promise((r) => setTimeout(r, 300));
 
     const mime = ["video/mp4", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
     const stream = new MediaStream([
@@ -474,7 +338,7 @@ export default function FullStudioPage() {
       ...(destRef.current ? destRef.current.stream.getTracks() : []),
     ]);
     const chunks: Array<BlobPart> = [];
-    const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 8_000_000 });
+    const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 7_500_000 });
     recorderRef.current = rec;
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = () => {
@@ -483,76 +347,80 @@ export default function FullStudioPage() {
       setExporting(false);
       recordVideoExport();
       setUsage(getUserUsage());
-      setStatus("Export complete! Download your video below.");
+      setStatus("Export complete!");
     };
 
     rec.start();
     await v.play();
     setIsPlaying(true);
   };
+
   const selectedCap = selectedLayer?.type === "caption" ? project.captions.find((c) => c.id === selectedLayer.id) : null;
   const selectedOv = selectedLayer?.type === "overlay" ? project.overlays.find((o) => o.id === selectedLayer.id) : null;
 
   return (
-    <div style={{ minHeight: "100vh", background: "#07090f", color: "#f8fafc", padding: "12px 14px" }}>
-            <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
-        {/* Clean Single-Row Top Bar */}
-        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-          <Link href="/dashboard" style={{ color: "#94a3b8", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700 }}>
+    <div style={{ minHeight: "100vh", background: "radial-gradient(circle at top, #111827 0%, #05070c 65%)", color: "#f8fafc", padding: "12px 14px" }}>
+      <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
+        {/* Clean Modern Single-Row Top Bar */}
+        <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, background: "rgba(15, 23, 42, 0.65)", backdropFilter: "blur(16px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: "8px 12px" }}>
+          <Link href="/dashboard" style={{ color: "#cbd5e1", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, fontWeight: 700 }}>
             <ArrowLeft size={16} /> Back
           </Link>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            <label style={{ ...iconBtn, borderColor: "#f59e0b", color: "#fbbf24" }}>
+            <label style={{ ...iconBtn, borderColor: "rgba(245,158,11,0.5)", color: "#fbbf24" }}>
               <Upload size={14} /> + Video
               <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
             </label>
-            <label style={{ ...iconBtn, borderColor: "#a855f7", color: "#d8b4fe" }}>
-              <Upload size={14} /> + Photos
-              <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} style={{ display: "none" }} />
-            </label>
             <button onClick={undo} disabled={!past.length} style={iconBtn}><Undo2 size={14} /></button>
             <button onClick={redo} disabled={!future.length} style={iconBtn}><Redo2 size={14} /></button>
-            <button onClick={exportVideo} disabled={exporting} style={{ background: "#f59e0b", color: "#000", border: 0, borderRadius: 10, padding: "8px 12px", fontWeight: 800, fontSize: 12, cursor: "pointer" }}>
-              {exporting ? "..." : "Export"}
+            <button
+              onClick={async () => {
+                await saveProjectLocal({ id: projectId, name: projectName, updatedAt: Date.now(), project });
+                setStatus("Saved!");
+              }}
+              style={iconBtn}
+            >
+              <Save size={14} />
+            </button>
+            <button onClick={exportVideo} disabled={exporting} style={{ background: "linear-gradient(135deg, #f59e0b, #ea580c)", color: "#000", border: 0, borderRadius: 10, padding: "8px 12px", fontWeight: 900, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <Download size={14} /> {exporting ? "..." : "Export"}
             </button>
           </div>
         </header>
 
         {exportUrl && (
-          <a href={exportUrl} download={`${projectName}_${Date.now()}.webm`} style={{ background: "#10b981", color: "#000", textDecoration: "none", borderRadius: 10, padding: "10px", fontWeight: 800, fontSize: 13, textAlign: "center" }}>
+          <a href={exportUrl} download={`${projectName}_${Date.now()}.webm`} style={{ background: "#10b981", color: "#000", textDecoration: "none", borderRadius: 10, padding: "10px", fontWeight: 900, fontSize: 13, textAlign: "center" }}>
             Download Exported Video
           </a>
         )}
 
-        {/* Sticky Video Preview (Always Visible While Dragging Timeline) */}
-        <div style={{ position: "sticky", top: 6, zIndex: 20, background: "#07090f", paddingBottom: 4 }}>
-          
+        {/* Sticky Video Preview (Stays Visible While Scrubbing Timeline) */}
+        <div style={{ position: "sticky", top: 6, zIndex: 20, background: "#05070c", borderRadius: 18 }}>
           <PreviewStage
-          videoRef={videoRef}
-          photoElsRef={photoElsRef}
-          overlayElsRef={overlayElsRef}
-          canvasRef={canvasRef}
-          project={project}
-          duration={duration}
-          watermark={usage.limits.watermark}
-          maxRes={usage.limits.maxRes}
-          selectedLayer={selectedLayer}
-          onSelectLayer={setSelectedLayer}
-          onMoveLayer={(type, id, x, y) => {
-            setProject((p) => ({
-              ...p,
-              captions: type === "caption" ? p.captions.map((c) => (c.id === id ? { ...c, x, y } : c)) : p.captions,
-              overlays: type === "overlay" ? p.overlays.map((o) => (o.id === id ? { ...o, x, y } : o)) : p.overlays,
-            }));
-          }}
-          onTimeUpdate={setCurrentTime}
-          onStopPlayback={stopPlayback}
-        />
-          </div>
+            videoRef={videoRef}
+            overlayElsRef={overlayElsRef}
+            canvasRef={canvasRef}
+            project={project}
+            duration={duration}
+            watermark={usage.limits.watermark}
+            maxRes={usage.limits.maxRes}
+            selectedLayer={selectedLayer}
+            onSelectLayer={setSelectedLayer}
+            onMoveLayer={(type, id, x, y) => {
+              setProject((p) => ({
+                ...p,
+                captions: type === "caption" ? p.captions.map((c) => (c.id === id ? { ...c, x, y } : c)) : p.captions,
+                overlays: type === "overlay" ? p.overlays.map((o) => (o.id === id ? { ...o, x, y } : o)) : p.overlays,
+              }));
+            }}
+            onTimeUpdate={setCurrentTime}
+            onStopPlayback={stopPlayback}
+          />
+        </div>
 
         {(selectedCap || selectedOv) && (
-          <div style={{ background: "#161d2f", border: "1px solid #f59e0b", borderRadius: 12, padding: "8px 12px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 12 }}>
-            <strong style={{ color: "#f59e0b" }}>{selectedCap ? "Selected Text:" : "Selected Meme:"}</strong>
+          <div style={{ background: "rgba(15, 23, 42, 0.7)", backdropFilter: "blur(12px)", border: "1px solid #f59e0b", borderRadius: 12, padding: "8px 12px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 12 }}>
+            <strong style={{ color: "#f59e0b" }}>{selectedCap ? "Text:" : "Meme:"}</strong>
             <label>
               Size:
               <input
@@ -605,13 +473,13 @@ export default function FullStudioPage() {
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button onClick={togglePlay} style={iconBtn}>
-            {isPlaying ? <Pause size={15} /> : <Play size={15} />} {isPlaying ? "Pause" : "Play"}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          <button onClick={togglePlay} style={{ ...iconBtn, background: "#f8fafc", color: "#000", border: 0 }}>
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />} {isPlaying ? "Pause" : "Play"}
           </button>
-          <button onClick={splitAtPlayhead} style={iconBtn}><Scissors size={15} /> Split</button>
-          <button onClick={deleteSelectedClip} style={{ ...iconBtn, color: "#f87171" }}><Trash2 size={15} /> Delete Clip</button>
-          <button onClick={removeSilences} style={{ ...iconBtn, color: "#38bdf8" }}><Mic size={15} /> Remove Pauses</button>
+          <button onClick={splitAtPlayhead} style={iconBtn}><Scissors size={14} /> Split</button>
+          <button onClick={deleteSelectedClip} style={{ ...iconBtn, color: "#f87171" }}><Trash2 size={14} /> Delete</button>
+          <button onClick={removeSilences} style={{ ...iconBtn, color: "#38bdf8" }}><Mic size={14} /> Pauses</button>
           <span style={{ fontSize: 12, color: "#fbbf24" }}>{status}</span>
         </div>
 
@@ -638,30 +506,29 @@ export default function FullStudioPage() {
           }}
           onTapAddTrack={(kind) => setActiveTab(kind === "caption" ? "text" : kind === "meme" ? "meme" : "audio")}
         />
-        <div style={{ display: "flex", gap: 6, background: "#0e131f", padding: 6, borderRadius: 14, border: "1px solid #1e293b" }}>
+        <div style={{ display: "flex", gap: 6, background: "rgba(15, 23, 42, 0.65)", backdropFilter: "blur(16px)", padding: 6, borderRadius: 14, border: "1px solid rgba(255,255,255,0.08)" }}>
           {[
-            { id: "ai", label: "AI Director", icon: <Sparkles size={14} /> },
             { id: "text", label: "Text & Fonts", icon: <Type size={14} /> },
             { id: "meme", label: "Memes & SFX", icon: <Film size={14} /> },
-            { id: "audio", label: "Ratio & Audio", icon: <Music size={14} /> },
+            { id: "audio", label: "Ratio & Music", icon: <Music size={14} /> },
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id as "text" | "meme" | "audio")}
               style={{
                 flex: 1,
                 background: activeTab === tab.id ? "#f59e0b" : "transparent",
                 color: activeTab === tab.id ? "#000" : "#cbd5e1",
                 border: 0,
                 borderRadius: 10,
-                padding: "8px 10px",
+                padding: "9px 10px",
                 fontWeight: 800,
                 fontSize: 12,
                 cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 5,
+                gap: 6,
               }}
             >
               {tab.icon} {tab.label}
@@ -669,33 +536,7 @@ export default function FullStudioPage() {
           ))}
         </div>
 
-        <div style={{ background: "#0e131f", border: "1px solid #1e293b", borderRadius: 16, padding: 14 }}>
-          {activeTab === "ai" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#94a3b8" }}>
-                <span>AI Director (Simple English / Hindi / Hinglish)</span>
-                <strong style={{ color: "#f59e0b" }}>Credits: {usage.limits.maxCredits - usage.creditsUsed}</strong>
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {["Add suspense hook at start", "Make viral 9:16 reel", "Clean pauses & enhance mic"].map((chip) => (
-                  <button key={chip} onClick={() => setAiPrompt(chip)} style={{ background: "#1e293b", color: "#cbd5e1", border: 0, borderRadius: 99, padding: "4px 10px", fontSize: 11, cursor: "pointer" }}>
-                    {chip}
-                  </button>
-                ))}
-              </div>
-              <textarea
-                rows={2}
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder='Example: "add suspense hook from end, make 9:16 reel, and write yellow text WAIT FOR IT"'
-                style={{ width: "100%", boxSizing: "border-box", background: "#07090f", color: "#fff", border: "1px solid #334155", borderRadius: 10, padding: 10, fontSize: 13 }}
-              />
-              <button onClick={runAiDirector} disabled={aiLoading} style={{ background: "#f59e0b", color: "#000", border: 0, borderRadius: 10, padding: "10px 14px", fontWeight: 800, cursor: "pointer" }}>
-                {aiLoading ? "AI Editing..." : "Apply AI Edit (1 Credit)"}
-              </button>
-            </div>
-          )}
-
+        <div style={{ background: "rgba(15, 23, 42, 0.55)", backdropFilter: "blur(16px)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 18, padding: 14 }}>
           {activeTab === "text" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <input
@@ -714,7 +555,7 @@ export default function FullStudioPage() {
                   <option value="handwritten">Handwritten</option>
                   <option value="mono">Typewriter</option>
                 </select>
-                <select value={capAnim} onChange={(e) => setCapAnim(e.target.value as any)} style={fieldStyle}>
+                <select value={capAnim} onChange={(e) => setCapAnim(e.target.value as "none" | "pop" | "fade" | "slide")} style={fieldStyle}>
                   <option value="pop">Zoom Pop</option>
                   <option value="slide">Slide Up</option>
                   <option value="fade">Fade In</option>
@@ -745,7 +586,7 @@ export default function FullStudioPage() {
                 }}
                 style={{ background: "#38bdf8", color: "#000", border: 0, borderRadius: 10, padding: "10px 14px", fontWeight: 800, cursor: "pointer" }}
               >
-                + Add Text on Screen (Drag Anywhere)
+                + Add Text on Screen
               </button>
             </div>
           )}
@@ -815,7 +656,7 @@ export default function FullStudioPage() {
                   <button
                     key={shape}
                     onClick={() => setProject({ ...project, look: { ...project.look, shape } })}
-                    style={{ flex: 1, background: project.look.shape === shape ? "#10b981" : "#1e293b", color: project.look.shape === shape ? "#000" : "#fff", border: 0, borderRadius: 8, padding: "8px", fontWeight: 700, cursor: "pointer" }}
+                    style={{ flex: 1, background: project.look.shape === shape ? "#10b981" : "rgba(255,255,255,0.06)", color: project.look.shape === shape ? "#000" : "#fff", border: 0, borderRadius: 8, padding: "8px", fontWeight: 700, cursor: "pointer" }}
                   >
                     {shape}
                   </button>
@@ -824,80 +665,65 @@ export default function FullStudioPage() {
               <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
                 <input
                   type="checkbox"
-checked={project.look.enhanceVoice}
-onChange={(e) => setProject({ ...project, look: { ...project.look, enhanceVoice: e.target.checked } })}
-/>
-             Podcast Mic Voice Enhancer
-           </label>
-           <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
-             <input
-               type="checkbox"
-               checked={project.look.progressBar}
-               onChange={(e) => setProject({ ...project, look: { ...project.look, progressBar: e.target.checked } })}
-             />
-             Show Viral Top Progress Bar
-           </label>
-           <label style={uploadPill}>
-             <Music size={14} color="#10b981" /> + Add Background Music Track
-             <input
-               type="file"
-               accept="audio/*"
-               onChange={(e) => {
-                 const f = e.target.files?.[0];
-                 if (!f || !duration) return;
-                 pushHistory(project);
-                 const url = URL.createObjectURL(f);
-                 setProject({
-                   ...project,
-                   music: [
-                     ...project.music,
-                     { id: `mus_${Date.now()}`, name: f.name.replace(/\.\w+$/, ""), url, start: 0, end: duration },
-                   ],
-                 });
-               }}
-               style={{ display: "none" }}
-             />
-           </label>
-         </div>
-       )}
-     </div>
-   </div>
-
-   <video
-     ref={videoRef}
-     onLoadedMetadata={onVideoLoaded}
-     onEnded={stopPlayback}
-     onSeeking={() => {
-       if (recorderRef.current?.state === "recording") recorderRef.current.pause();
-     }}
-     onSeeked={() => {
-       if (recorderRef.current?.state === "paused") recorderRef.current.resume();
-     }}
-     playsInline
-     style={{ display: "none" }}
-   />
-   <audio ref={musicRef} loop style={{ display: "none" }} />
- </div>
+                  checked={project.look.enhanceVoice}
+                  onChange={(e) => setProject({ ...project, look: { ...project.look, enhanceVoice: e.target.checked } })}
+                />
+                Podcast Mic Voice Enhancer
+              </label>
+              <label style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={project.look.progressBar}
+                  onChange={(e) => setProject({ ...project, look: { ...project.look, progressBar: e.target.checked } })}
+                />
+                Show Viral Top Progress Bar
+              </label>
+              <label style={uploadPill}>
+                <Music size={14} color="#10b981" /> + Add Background Music Track
+                <input
+                  type="file"
+                  accept="audio/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f || !duration) return;
+                    pushHistory(project);
+                    const url = URL.createObjectURL(f);
+                    setProject({
+                      ...project,
+                      music: [
+                        ...project.music,
+                        { id: `mus_${Date.now()}`, name: f.name.replace(/\.\w+$/, ""), url, start: 0, end: duration },
+                      ],
+                    });
+                  }}
+                  style={{ display: "none" }}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+      </div>
+{/* Hardware-Active Video Decoder (Prevents Android Chrome Video Freeze) */}
 );
 }
 const iconBtn: React.CSSProperties = {
-background: "#111827",
+background: "rgba(255,255,255,0.06)",
 color: "#f8fafc",
-border: "1px solid #1e293b",
+border: "1px solid rgba(255,255,255,0.1)",
 borderRadius: 10,
-padding: "8px 12px",
+padding: "8px 10px",
 fontWeight: 700,
 fontSize: 12,
 cursor: "pointer",
 display: "inline-flex",
 alignItems: "center",
-gap: 5,
+gap: 4,
 };
 const uploadPill: React.CSSProperties = {
-background: "#111827",
-border: "1px dashed #334155",
+background: "rgba(255,255,255,0.04)",
+border: "1px dashed rgba(255,255,255,0.2)",
 borderRadius: 10,
-padding: "8px 12px",
+padding: "10px 12px",
 fontSize: 12,
 fontWeight: 700,
 cursor: "pointer",
@@ -906,11 +732,14 @@ alignItems: "center",
 gap: 6,
 };
 const fieldStyle: React.CSSProperties = {
-background: "#07090f",
+background: "rgba(0,0,0,0.45)",
 color: "#fff",
-border: "1px solid #334155",
-borderRadius: 8,
+border: "1px solid rgba(255,255,255,0.12)",
+borderRadius: 10,
 padding: "8px 10px",
 fontSize: 13,
 flex: 1,
 };
+
+
+
