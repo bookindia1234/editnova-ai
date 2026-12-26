@@ -6,13 +6,22 @@ import {
   Film, Scissors, ShoppingBag, Crown, FolderOpen, ArrowRight, Sparkles
 } from "lucide-react";
 import { getUserUsage, listProjectsLocal, SavedProject } from "@/utils/projectStore";
-
+import { syncPlanFromCloud, signOutUser } from "@/utils/supabase";
 export default function DashboardPage() {
   const [usage, setUsage] = useState(getUserUsage());
   const [projects, setProjects] = useState<Array<SavedProject>>([]);
 
+    const [userEmail, setUserEmail] = useState("");
+
   useEffect(() => {
     setUsage(getUserUsage());
+    if (typeof window !== "undefined") {
+      setUserEmail(localStorage.getItem("editnova_user_email") || "");
+    }
+    syncPlanFromCloud().then((row) => {
+      if (row?.email) setUserEmail(row.email);
+      setUsage(getUserUsage());
+    });
     listProjectsLocal().then(setProjects);
   }, []);
 
@@ -67,6 +76,22 @@ export default function DashboardPage() {
               <strong>{usage.videosUsed}/{usage.limits.maxVideos > 9000 ? "∞" : usage.limits.maxVideos}</strong> • Credits:{" "}
               <strong>{usage.limits.maxCredits - usage.creditsUsed}</strong>
             </span>
+                        {userEmail ? (
+              <button
+                onClick={signOutUser}
+                title="Sign out or switch email"
+                style={{ background: "rgba(255,255,255,0.08)", color: "#cbd5e1", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 99, padding: "7px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+              >
+                {userEmail} • Switch
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                style={{ background: "rgba(255,255,255,0.1)", color: "#fff", textDecoration: "none", borderRadius: 99, padding: "8px 14px", fontSize: 12, fontWeight: 700 }}
+              >
+                Sign In
+              </Link>
+            )}
             <Link
               href="/pricing"
               style={{ background: "linear-gradient(135deg, #f59e0b, #ea580c)", color: "#000", textDecoration: "none", padding: "8px 16px", borderRadius: 99, fontWeight: 800, fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}
