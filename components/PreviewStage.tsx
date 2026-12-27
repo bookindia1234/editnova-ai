@@ -250,6 +250,63 @@ export default function PreviewStage({
           ctx.restore();
         }
       }
+            for (const sh of project.shapes || []) {
+        if (t >= sh.start && t <= sh.end) {
+          const p = Math.min(1, Math.max(0, (t - sh.start) / Math.max(0.25, (sh.end - sh.start) * 0.45)));
+          const sx = sh.x1 * targetW;
+          const sy = sh.y1 * targetH;
+          const ex = sh.x2 * targetW;
+          const ey = sh.y2 * targetH;
+          const cx = sx + (ex - sx) * p;
+          const cy = sy + (ey - sy) * p;
+
+          ctx.save();
+          ctx.strokeStyle = sh.color || "#ffb300";
+          if (sh.glow !== false) {
+            ctx.shadowColor = sh.color || "#ffb300";
+            ctx.shadowBlur = 18;
+          }
+          ctx.lineWidth = 6;
+          ctx.lineCap = "round";
+
+          if (sh.kind === "circle") {
+            const rad = Math.max(24, Math.hypot(ex - sx, ey - sy));
+            ctx.beginPath();
+            ctx.arc(sx, sy, rad * p, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (sh.kind === "box") {
+            ctx.strokeRect(Math.min(sx, cx), Math.min(sy, cy), Math.abs(cx - sx), Math.abs(cy - sy));
+          } else if (sh.kind === "crosshair") {
+            ctx.beginPath();
+            ctx.arc(sx, sy, 26, 0, Math.PI * 2);
+            ctx.moveTo(sx - 36, sy);
+            ctx.lineTo(sx + 36, sy);
+            ctx.moveTo(sx, sy - 36);
+            ctx.lineTo(sx, sy + 36);
+            ctx.stroke();
+          } else if (sh.kind === "curve") {
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.quadraticCurveTo((sx + ex) / 2, Math.min(sy, ey) - targetH * 0.14, cx, cy);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(cx, cy);
+            ctx.stroke();
+            if (sh.kind === "arrow" && p > 0.2) {
+              const ang = Math.atan2(cy - sy, cx - sx);
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(cx - 20 * Math.cos(ang - 0.5), cy - 20 * Math.sin(ang - 0.5));
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(cx - 20 * Math.cos(ang + 0.5), cy - 20 * Math.sin(ang + 0.5));
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+      }
       if (L.progressBar && duration > 0) {
         ctx.fillStyle = "rgba(255,255,255,0.2)";
         ctx.fillRect(0, 0, targetW, 10);
