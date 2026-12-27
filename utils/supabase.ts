@@ -91,7 +91,6 @@ function saveLocalMirror(tier: PlanTier, videosUsed: number, creditsUsed: number
   try {
     localStorage.setItem("editnova_user_email", email);
       localStorage.setItem("editnova_tier", tier);
-    }
     localStorage.setItem("editnova_videos_used", String(videosUsed));
     localStorage.setItem("editnova_credits_used", String(creditsUsed));
   } catch {}
