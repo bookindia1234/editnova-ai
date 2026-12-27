@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, Pause, Upload, Camera, Palette, Flame, Sparkles } from "lucide-react";
-import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
+import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/projectStore";
+import { getAuthHeaders } from "@/utils/supabase";
 
 type CameraMove = "none" | "crash-zoom" | "dolly-in" | "handheld" | "whip-pan";
 type FilmLook = "clean" | "imax" | "noir" | "cyberpunk" | "kodak";
@@ -167,22 +168,38 @@ export default function NativeAiDirectorPage() {
     }
   };
 
-  const applyAiPrompt = async (customText?: string) => {
+    const applyAiPrompt = async (customText?: string) => {
     const q = (customText || prompt).trim();
     if (!q || !duration) return setStatus("Select video & enter prompt");
     const cost = getPromptCost(q);
-    if (!spendAiCredits(cost)) return setStatus(`Needs ${cost} Credits`);
-    setUsage(getUserUsage());
     setAiLoading(true);
     setStatus(`Applying (${cost} credits)...`);
     try {
       const res = await fetch("/api/ai-edit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({ mode: "video", prompt: q, duration }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI error");
+      applyServerBilling(data.billing);
+      setUsage(getUserUsage());
+  const applyAiPrompt = async (customText?: string) => {
+    const q = (customText || prompt).trim();
+    if (!q || !duration) return setStatus("Select video & enter prompt");
+    const cost = getPromptCost(q);
+    setAiLoading(true);
+    setStatus(`Applying (${cost} credits)...`);
+    try {
+      const res = await fetch("/api/ai-edit", {
+        method: "POST",
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ mode: "video", prompt: q, duration }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI error");
+      applyServerBilling(data.billing);
+      setUsage(getUserUsage());
       if (data.addSuspenseHook) setSuspenseHook(true);
       if (data.cameraMove) setCameraMove(data.cameraMove);
       if (data.filmLook) setFilmLook(data.filmLook);
