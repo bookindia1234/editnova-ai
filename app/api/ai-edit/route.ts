@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
+import { verifyAndConsumeCredits } from "@/utils/serverAuth";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
@@ -13,20 +14,37 @@ Return ONLY valid JSON:
   "cameraMove": "none"|"crash-zoom"|"dolly-in"|"handheld"|"whip-pan",
   "filmLook": "clean"|"imax"|"noir"|"cyberpunk"|"kodak",
   "look": { "shape": "original"|"9:16"|"1:1"|"16:9", "speed": number, "brightness": number, "contrast": number, "saturate": number, "zoom": number, "progressBar": boolean },
-  "captions": [{ "text": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "font": "impact"|"modern"|"serif"|"handwritten"|"mono"|"neon", "color": string, "bgColor": string, "anim": "none"|"pop"|"fade"|"slide" }],
+  "captions": [{ "text": string, "start": number, "end": number, "x": number, "y": number, "endX": number, "endY": number, "scale": number, "endScale": number, "font": "impact"|"modern"|"serif"|"handwritten"|"mono"|"neon", "color": string, "bgColor": string, "anim": "none"|"pop"|"fade"|"slide" }],
   "customSfx": [{ "start": number, "wave": "sine"|"square"|"sawtooth"|"triangle", "freqStart": number, "freqEnd": number, "duration": number, "noiseAmount": number }],
   "shapes": [{ "kind": "line"|"curve"|"arrow"|"circle"|"box"|"crosshair", "start": number, "end": number, "x1": number, "y1": number, "x2": number, "y2": number, "color": string, "glow": boolean }],
-  "overlays": [{ "assetId": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "chromaKey": boolean }],
+  "overlays": [{ "assetId": string, "start": number, "end": number, "x": number, "y": number, "endX": number, "endY": number, "scale": number, "chromaKey": boolean }],
+  "masks": [{ "kind": "blur"|"spotlight"|"blackout", "start": number, "end": number, "x": number, "y": number, "w": number, "h": number, "endX": number, "endY": number }],
   "note": "Short friendly confirmation"
+}`;
+
+function computeServerCost(mode: string, prompt: string, hasRef: boolean): number {
+  if (mode === "clipper") return 20;
+  if (mode === "photo-reel") return 8;
+  if (hasRef || /everything|viral|full edit|clone|poora|sab kuch/i.test(prompt)) return 10;
+  if (/zoom|dolly|pan|camera|hook|suspense|blur|mask|track/i.test(prompt)) return 5;
+  return 2;
 }
-Use scale 2.3 for full-screen cut-in videos and scale 0.9 for corner Picture-in-Picture overlays. Coordinates x, y are 0.0 to 1.0.`;
 
 export async function POST(req: Request) {
   try {
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json({ error: "Missing GEMINI_API_KEY." }, { status: 500 });
     }
-    const { mode = "video", prompt, duration, state, frames, overlayAssets, referenceFrames } = await req.json();
+    const { mode = "video", prompt = "", duration, state, frames, overlayAssets, referenceFrames } = await req.json();
+
+    const hasRef = Array.isArray(referenceFrames) && referenceFrames.length > 0;
+    const cost = computeServerCost(mode, String(prompt), hasRef);
+
+    // Server-side JWT verification & atomic credit deduction
+    const authCheck = await verifyAndConsumeCredits(req, cost);
+    if (!authCheck.ok) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
 
     const parts: Array<any> = [
       {
@@ -46,7 +64,7 @@ export async function POST(req: Request) {
       }
     }
 
-    if (Array.isArray(referenceFrames) && referenceFrames.length > 0) {
+    if (hasRef) {
       parts.push({ text: "--- REFERENCE VIDEO STYLE TO CLONE ---" });
       for (const rf of referenceFrames.slice(0, 6)) {
         if (rf?.dataUrl && typeof rf.dataUrl === "string") {
@@ -65,7 +83,16 @@ export async function POST(req: Request) {
       config: { responseMimeType: "application/json", temperature: 0.3 },
     });
 
-    return NextResponse.json(JSON.parse(response.text || "{}"));
+    const parsed = JSON.parse(response.text || "{}");
+    return NextResponse.json({
+      ...parsed,
+      billing: {
+        tier: authCheck.tier,
+        creditsUsed: authCheck.creditsUsed,
+        maxCredits: authCheck.maxCredits,
+        cost,
+      },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "AI Director error." }, { status: 500 });
   }
