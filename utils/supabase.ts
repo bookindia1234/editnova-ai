@@ -113,4 +113,13 @@ export async function signOutUser() {
     window.location.href = "/login";
   }
 }
+export async function getAuthHeaders(): Promise<Record<string, string>> {
+  if (!supabase) return { "Content-Type": "application/json" };
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token
+    ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
+    : { "Content-Type": "application/json" };
+}
+
 
