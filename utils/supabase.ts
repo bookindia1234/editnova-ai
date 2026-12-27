@@ -90,7 +90,6 @@ function saveLocalMirror(tier: PlanTier, videosUsed: number, creditsUsed: number
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem("editnova_user_email", email);
-    if (localStorage.getItem("editnova_owner") !== "true") {
       localStorage.setItem("editnova_tier", tier);
     }
     localStorage.setItem("editnova_videos_used", String(videosUsed));
