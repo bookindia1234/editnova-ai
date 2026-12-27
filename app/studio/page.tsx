@@ -14,6 +14,8 @@ import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/project
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
+    "shapes": [{ "kind": "line"|"curve"|"arrow"|"circle"|"box"|"crosshair", "start": number, "end": number, "x1": number, "y1": number, "x2": number, "y2": number, "color": string, "glow": boolean }],
+  "overlays": [{ "assetId": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "chromaKey": boolean }],
   speed: 1,
   voiceVol: 1,
   musicVol: 0.25,
