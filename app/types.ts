@@ -66,6 +66,29 @@ export type LookState = {
   enhanceVoice: boolean;
 };
 
+export type CustomSfxItem = {
+  id: string;
+  start: number;
+  wave: "sine" | "square" | "sawtooth" | "triangle";
+  freqStart: number;
+  freqEnd: number;
+  duration: number;
+  noiseAmount: number;
+};
+
+export type VectorShape = {
+  id: string;
+  kind: "line" | "curve" | "arrow" | "circle" | "box" | "crosshair";
+  start: number;
+  end: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  glow?: boolean;
+};
+
 export type ProjectState = {
   mode: "video" | "photo-reel";
   look: LookState;
@@ -73,4 +96,6 @@ export type ProjectState = {
   captions: CaptionItem[];
   overlays: OverlayItem[];
   music: MusicItem[];
+    customSfx?: Array<CustomSfxItem>;
+  shapes?: Array<VectorShape>;
 };
