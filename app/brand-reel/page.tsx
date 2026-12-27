@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, Pause, Upload, ShoppingBag, Type, Music, Sparkles, Lock } from "lucide-react";
-import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
+import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/projectStore";
+import { getAuthHeaders } from "@/utils/supabase";
 import { generateMoodMusicUrl, MUSIC_MOODS } from "@/utils/sfxEngine";
 
 type AdMotion = "dolly" | "whip" | "luxury" | "pulse";
@@ -192,16 +193,14 @@ export default function NativeBrandReelPage() {
     setIsPlaying(true);
   };
 
-  const generateAiAdCopy = async () => {
+    const generateAiAdCopy = async () => {
     if (!prompt.trim()) return setStatus("Describe product first");
-    if (!spendAiCredits(8)) return setStatus("Needs 8 AI Credits");
-    setUsage(getUserUsage());
     setAiLoading(true);
     setStatus("Writing ad copy...");
     try {
       const res = await fetch("/api/ai-edit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({
           mode: "photo-reel",
           prompt: `Write a 4-word hook headline and 4-word CTA for: ${prompt}`,
@@ -209,6 +208,9 @@ export default function NativeBrandReelPage() {
         }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI error");
+      applyServerBilling(data.billing);
+      setUsage(getUserUsage());
       if (Array.isArray(data.captions) && data.captions.length >= 1) {
         setHookLine(data.captions[0].text || hookLine);
         if (data.captions[1]?.text) setCtaLine(data.captions[1].text);
