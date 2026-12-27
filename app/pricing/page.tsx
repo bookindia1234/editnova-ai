@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Check, Sparkles, ArrowLeft, ShieldCheck } from "lucide-react";
-
+import { activatePlan, PlanTier } from "@/utils/projectStore";
 const PLANS: Array<{
   id: PlanTier;
   name: string;
