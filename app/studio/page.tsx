@@ -14,8 +14,6 @@ import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/project
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
-    "shapes": [{ "kind": "line"|"curve"|"arrow"|"circle"|"box"|"crosshair", "start": number, "end": number, "x1": number, "y1": number, "x2": number, "y2": number, "color": string, "glow": boolean }],
-  "overlays": [{ "assetId": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "chromaKey": boolean }],
   speed: 1,
   voiceVol: 1,
   musicVol: 0.25,
@@ -325,10 +323,11 @@ export default function NativeStudioPage() {
         time: ((i + 0.5) * duration) / Math.max(1, thumbs.length),
         dataUrl,
       }));
+            const overlayAssets = memeLib.filter((m) => m.kind === "video").map((m) => ({ id: m.id, name: m.name }));
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames }),
+        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames, overlayAssets }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI failed");
@@ -349,10 +348,55 @@ export default function NativeStudioPage() {
             anim: "pop" as const,
           }))
         : project.captions;
+            const nextSfx = Array.isArray(data.customSfx)
+        ? data.customSfx.map((s: any, idx: number) => ({
+            id: `csfx_${Date.now()}_${idx}`,
+            start: Number(s.start || 0),
+            wave: s.wave || "sawtooth",
+            freqStart: Number(s.freqStart || 400),
+            freqEnd: Number(s.freqEnd || 80),
+            duration: Number(s.duration || 0.4),
+            noiseAmount: Number(s.noiseAmount || 0.5),
+          }))
+        : project.customSfx || [];
+      const nextShapes = Array.isArray(data.shapes)
+        ? data.shapes.map((sh: any, idx: number) => ({
+            id: `sh_${Date.now()}_${idx}`,
+            kind: sh.kind || "curve",
+            start: Number(sh.start || 0),
+            end: Number(sh.end || Math.min(duration, 4)),
+            x1: Number(sh.x1 ?? 0.5),
+            y1: Number(sh.y1 ?? 0.7),
+            x2: Number(sh.x2 ?? 0.75),
+            y2: Number(sh.y2 ?? 0.25),
+            color: sh.color || "#ffb300",
+            glow: sh.glow !== false,
+          }))
+        : project.shapes || [];
+      const nextOverlays = Array.isArray(data.overlays) && data.overlays.length
+        ? [
+            ...project.overlays,
+            ...data.overlays.map((ov: any, idx: number) => ({
+              id: `aiov_${Date.now()}_${idx}`,
+              assetId: String(ov.assetId || overlayAssets[0]?.id || ""),
+              start: Number(ov.start || 0),
+              end: Number(ov.end || Math.min(duration, 4)),
+              x: Number(ov.x ?? 0.5),
+              y: Number(ov.y ?? 0.5),
+              scale: Number(ov.scale ?? 1.5),
+              rotation: 0,
+              mode: "visual" as const,
+              chromaKey: Boolean(ov.chromaKey),
+            })),
+          ]
+        : project.overlays;
       setProject({
         ...project,
         look: { ...project.look, ...(data.look || {}), enhanceVoice: data.enhanceVoice ?? project.look.enhanceVoice },
         captions: nextCaps,
+        customSfx: nextSfx,
+        shapes: nextShapes,
+        overlays: nextOverlays,
       });
       if (data.removeSilences) await removeSilences();
       setStatus(data.note || "Done");
@@ -520,10 +564,39 @@ export default function NativeStudioPage() {
               }}
               onTapAddTrack={(kind) => setTab(kind === "caption" ? "Text" : "Music")}
             />
-            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+                        <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
               <button onClick={splitAtPlayhead} style={tileBtn}>Split</button>
               <button onClick={removeSilences} style={tileBtn}>Cut pauses</button>
               <button onClick={deleteSelectedClip} style={tileBtn}>Delete</button>
+              <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "#ffb300" }}>
+                + Add Clip
+                <input
+                  type="file"
+                  accept="video/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f || !duration) return;
+                    const id = `vidov_${Date.now()}`;
+                    const url = URL.createObjectURL(f);
+                    const el = document.createElement("video");
+                    el.src = url;
+                    el.preload = "auto";
+                    el.playsInline = true;
+                    overlayElsRef.current[id] = el;
+                    setMemeLib((prev) => [...prev, { id, name: f.name.replace(/\.\w+$/, ""), kind: "video", url }]);
+                    pushHistory(project);
+                    setProject({
+                      ...project,
+                      overlays: [
+                        ...project.overlays,
+                        { id: `ov_${Date.now()}`, assetId: id, start: currentTime, end: Math.min(duration, currentTime + 4), x: 0.5, y: 0.5, scale: 1.5, rotation: 0, mode: "visual", chromaKey: false },
+                      ],
+                    });
+                    setStatus("Clip added! Drag on screen or timeline");
+                  }}
+                  style={{ display: "none" }}
+                />
+              </label>
             </div>
           </div>
         )}
