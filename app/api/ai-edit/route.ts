@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-const SYSTEM_PROMPT = `You are EditNova Universal AI Video Director. You receive timestamped video frames and ANY creative instruction in English, Hindi, or Hinglish.
-Inspect the visual action across the frames (exact second a ball is kicked, someone speaks, a reaction happens, or an object moves) and return ONLY valid JSON:
+const SYSTEM_PROMPT = `You are EditNova Universal AI Video Director. You receive timestamped video frames, any uploaded secondary video/meme clips, and ANY creative instruction in English, Hindi, or Hinglish.
+Inspect the visual action across the frames and return ONLY valid JSON:
 {
   "addSuspenseHook": boolean,
   "removeSilences": boolean,
@@ -15,20 +15,21 @@ Inspect the visual action across the frames (exact second a ball is kicked, some
   "captions": [{ "text": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "font": "impact"|"modern"|"serif"|"handwritten"|"mono"|"neon", "color": string, "bgColor": string, "anim": "none"|"pop"|"fade"|"slide" }],
   "customSfx": [{ "start": number, "wave": "sine"|"square"|"sawtooth"|"triangle", "freqStart": number, "freqEnd": number, "duration": number, "noiseAmount": number }],
   "shapes": [{ "kind": "line"|"curve"|"arrow"|"circle"|"box"|"crosshair", "start": number, "end": number, "x1": number, "y1": number, "x2": number, "y2": number, "color": string, "glow": boolean }],
+  "overlays": [{ "assetId": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "chromaKey": boolean }],
   "note": "Short friendly confirmation"
 }
-Coordinates x1, y1, x2, y2 are normalized 0.0 to 1.0.`;
+Use scale 2.3 for full-screen cut-in videos and scale 0.9 for corner Picture-in-Picture overlays. Coordinates x, y are 0.0 to 1.0.`;
 
 export async function POST(req: Request) {
   try {
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json({ error: "Missing GEMINI_API_KEY." }, { status: 500 });
     }
-    const { mode = "video", prompt, duration, state, frames } = await req.json();
+    const { mode = "video", prompt, duration, state, frames, overlayAssets } = await req.json();
 
     const parts: Array<any> = [
       {
-        text: `${SYSTEM_PROMPT}\nMode: ${mode}\nDuration: ${Number(duration || 10).toFixed(1)}s\nState: ${JSON.stringify(state || {})}\nUser Request: "${prompt}"`,
+        text: `${SYSTEM_PROMPT}\nMode: ${mode}\nDuration: ${Number(duration || 10).toFixed(1)}s\nUploaded Secondary Videos/Memes: ${JSON.stringify(overlayAssets || [])}\nState: ${JSON.stringify(state || {})}\nUser Request: "${prompt}"`,
       },
     ];
 
