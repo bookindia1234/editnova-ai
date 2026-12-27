@@ -3,8 +3,9 @@ import { NextResponse } from "next/server";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-const SYSTEM_PROMPT = `You are EditNova Universal AI Video Director. You receive timestamped video frames, any uploaded secondary video/meme clips, and ANY creative instruction in English, Hindi, or Hinglish.
-Inspect the visual action across the frames and return ONLY valid JSON:
+const SYSTEM_PROMPT = `You are EditNova Universal AI Video Director. You receive timestamped video frames, any uploaded secondary video/meme clips, optional Reference Video Frames to clone, and ANY creative instruction in English, Hindi, or Hinglish.
+If Reference Video Frames are provided, perform a COMPLETE STYLE CLONE: analyze the reference video's color grading (brightness, contrast, saturate, filmLook), caption font/color/bgColor/position/animation, aspect ratio, zoom/cameraMove, pacing (speed & silence removal), progress bar, and sound effect style—and apply that exact look and pacing to the user's primary video!
+Return ONLY valid JSON:
 {
   "addSuspenseHook": boolean,
   "removeSilences": boolean,
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json({ error: "Missing GEMINI_API_KEY." }, { status: 500 });
     }
-    const { mode = "video", prompt, duration, state, frames, overlayAssets } = await req.json();
+    const { mode = "video", prompt, duration, state, frames, overlayAssets, referenceFrames } = await req.json();
 
     const parts: Array<any> = [
       {
@@ -38,7 +39,20 @@ export async function POST(req: Request) {
         if (f?.dataUrl && typeof f.dataUrl === "string") {
           const base64 = f.dataUrl.split(",")[1];
           if (base64) {
-            parts.push({ text: `Frame at ${Number(f.time || 0).toFixed(1)}s:` });
+            parts.push({ text: `Primary Video Frame at ${Number(f.time || 0).toFixed(1)}s:` });
+            parts.push({ inlineData: { mimeType: "image/jpeg", data: base64 } });
+          }
+        }
+      }
+    }
+
+    if (Array.isArray(referenceFrames) && referenceFrames.length > 0) {
+      parts.push({ text: "--- REFERENCE VIDEO STYLE TO CLONE ---" });
+      for (const rf of referenceFrames.slice(0, 6)) {
+        if (rf?.dataUrl && typeof rf.dataUrl === "string") {
+          const base64 = rf.dataUrl.split(",")[1];
+          if (base64) {
+            parts.push({ text: `Reference Frame at ${Number(rf.time || 0).toFixed(1)}s:` });
             parts.push({ inlineData: { mimeType: "image/jpeg", data: base64 } });
           }
         }
