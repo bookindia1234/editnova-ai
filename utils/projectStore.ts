@@ -123,9 +123,8 @@ export function getUserUsage() {
     return { limits: PLAN_CONFIG.trial, videosUsed: 0, creditsUsed: 0, canExport: true };
   }
   try {
-    const isOwner = localStorage.getItem("editnova_owner") === "true";
     const savedTier = (localStorage.getItem("editnova_tier") as PlanTier) || "trial";
-    const tier: PlanTier = isOwner ? "ultra" : savedTier;
+    const tier: PlanTier = savedTier || "trial";
     const limits = PLAN_CONFIG[tier] || PLAN_CONFIG.trial;
     const videosUsed = Number(localStorage.getItem("editnova_videos_used") || "0");
     const creditsUsed = Number(localStorage.getItem("editnova_credits_used") || "0");
@@ -169,13 +168,13 @@ export function activatePlan(tier: PlanTier): void {
   } catch {}
 }
 
-export function unlockWithCode(code: string): boolean {
-  if (code.trim().toUpperCase() === "EDITNOVA2026") {
-    try {
-      localStorage.setItem("editnova_owner", "true");
-      localStorage.setItem("editnova_tier", "ultra");
-    } catch {}
-    return true;
-  }
-  return false;
+export function applyServerBilling(billing?: { tier?: PlanTier; creditsUsed?: number }) {
+  if (!billing || typeof window === "undefined") return;
+  try {
+    if (billing.tier) localStorage.setItem("editnova_tier", billing.tier);
+    if (typeof billing.creditsUsed === "number") {
+      localStorage.setItem("editnova_credits_used", String(billing.creditsUsed));
+    }
+  } catch {}
 }
+
