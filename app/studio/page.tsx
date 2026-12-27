@@ -10,7 +10,8 @@ import { FontStyle, LookState, MemeAsset, ProjectState, TransitionType } from "@
 import PreviewStage from "@/components/PreviewStage";
 import MultiTrackTimeline from "@/components/MultiTrackTimeline";
 import { BUILTIN_SFX, playBuiltinSfx, playCustomSynthSfx } from "@/utils/sfxEngine";
-import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
+import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/projectStore";
+import { getAuthHeaders } from "@/utils/supabase";
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
@@ -314,24 +315,23 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
   const runAiEdit = async (customPrompt?: string) => {
     const q = (customPrompt || aiPrompt).trim();
     if (!q || !duration) return setStatus("Upload video & type edit");
-    const cost = /everything|viral|full/i.test(q) ? 10 : /hook|short|zoom/i.test(q) ? 5 : 2;
-    if (!spendAiCredits(cost)) return setStatus(`Needs ${cost} AI Credits`);
-    setUsage(getUserUsage());
-    setAiLoading(true);
+        setAiLoading(true);
     setStatus("AI editing...");
     try {
-            const frames = thumbs.map((dataUrl, i) => ({
+      const frames = thumbs.map((dataUrl, i) => ({
         time: ((i + 0.5) * duration) / Math.max(1, thumbs.length),
         dataUrl,
       }));
-            const overlayAssets = memeLib.filter((m) => m.kind === "video").map((m) => ({ id: m.id, name: m.name }));
-            const res = await fetch("/api/ai-edit", {
+      const overlayAssets = memeLib.filter((m) => m.kind === "video").map((m) => ({ id: m.id, name: m.name }));
+      const res = await fetch("/api/ai-edit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames, overlayAssets, referenceFrames: refFrames }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI failed");
+      applyServerBilling(data.billing);
+      setUsage(getUserUsage());
       pushHistory(project);
       const nextCaps = Array.isArray(data.captions) && data.captions.length
         ? data.captions.map((c: any, idx: number) => ({
