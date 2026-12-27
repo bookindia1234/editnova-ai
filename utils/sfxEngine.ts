@@ -121,3 +121,37 @@ export function generateMoodMusicUrl(mood: string, durationSec = 30): string {
 
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
 }
+export function playCustomSynthSfx(
+  item: { wave: OscillatorType; freqStart: number; freqEnd: number; duration: number; noiseAmount: number },
+  ac: AudioContext,
+  dest?: MediaStreamAudioDestinationNode | null
+) {
+  const now = ac.currentTime;
+  const dur = Math.max(0.08, Math.min(3.5, item.duration || 0.4));
+  const master = ac.createGain();
+  master.gain.setValueAtTime(0.85, now);
+  master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  master.connect(ac.destination);
+  if (dest) master.connect(dest);
+
+  const osc = ac.createOscillator();
+  osc.type = item.wave || "sawtooth";
+  osc.frequency.setValueAtTime(Math.max(20, item.freqStart || 400), now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, item.freqEnd || 80), now + dur);
+  osc.connect(master);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
+
+  if (item.noiseAmount > 0.05) {
+    const buf = ac.createBuffer(1, Math.round(ac.sampleRate * dur), ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * dur * 0.25)) * item.noiseAmount;
+    }
+    const noise = ac.createBufferSource();
+    noise.buffer = buf;
+    noise.connect(master);
+    noise.start(now);
+  }
+}
+
