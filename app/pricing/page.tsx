@@ -2,8 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Check, Sparkles, ArrowLeft, ShieldCheck, KeyRound } from "lucide-react";
-import { activatePlan, PlanTier, unlockWithCode } from "@/utils/projectStore";
+import { Check, Sparkles, ArrowLeft, ShieldCheck } from "lucide-react";
 
 const PLANS: Array<{
   id: PlanTier;
@@ -56,7 +55,6 @@ const PLANS: Array<{
 ];
 
 export default function PricingPage() {
-  const [ownerCode, setOwnerCode] = useState("");
   const [msg, setMsg] = useState("");
 
   const handleSubscribe = (tier: PlanTier, name: string, price: string) => {
@@ -65,14 +63,6 @@ export default function PricingPage() {
     setTimeout(() => (window.location.href = "/dashboard"), 1200);
   };
 
-  const handleOwnerUnlock = () => {
-    if (unlockWithCode(ownerCode)) {
-      setMsg("Owner Ultra Access unlocked! Redirecting to Dashboard...");
-      setTimeout(() => (window.location.href = "/dashboard"), 900);
-    } else {
-      setMsg("Invalid access code.");
-    }
-  };
   return (
     <div style={{ minHeight: "100vh", background: "#07090f", color: "#f8fafc", padding: "24px 16px" }}>
       <div style={{ maxWidth: 1120, margin: "0 auto" }}>
@@ -158,22 +148,6 @@ export default function PricingPage() {
               </button>
             </div>
           ))}
-        </div>
-        <div style={{ background: "#0e131f", border: "1px solid #1e293b", borderRadius: 16, padding: 18, maxWidth: 480, margin: "0 auto 24px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          <KeyRound size={18} color="#f59e0b" />
-          <input
-            type="text"
-            value={ownerCode}
-            onChange={(e) => setOwnerCode(e.target.value)}
-            placeholder="Have an Owner / VIP Passcode?"
-            style={{ flex: 1, minWidth: 160, background: "#07090f", color: "#fff", border: "1px solid #334155", borderRadius: 8, padding: "8px 12px", fontSize: 13 }}
-          />
-          <button
-            onClick={handleOwnerUnlock}
-            style={{ background: "#10b981", color: "#000", border: 0, borderRadius: 8, padding: "8px 14px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
-          >
-            Unlock
-          </button>
         </div>
 
         <div style={{ textAlign: "center", color: "#64748b", fontSize: 12, display: "flex", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
