@@ -3,76 +3,55 @@ import { NextResponse } from "next/server";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-const SYSTEM_PROMPT = `You are EditNova AI Director, an expert video & brand-reel editor who understands simple English, typos, broken grammar, Hindi, and Hinglish.
-
-You support 3 modes:
-1. "clipper" (Long-to-Shorts Viral Clipper):
-Return JSON with:
+const SYSTEM_PROMPT = `You are EditNova Universal AI Video Director. You receive timestamped video frames and ANY creative instruction in English, Hindi, or Hinglish.
+Inspect the visual action across the frames (exact second a ball is kicked, someone speaks, a reaction happens, or an object moves) and return ONLY valid JSON:
 {
-  "clips": [
-    { "id": "c1", "title": "Short catchy title", "hookText": "VIRAL HOOK IN CAPS", "start": 10, "end": 48, "score": 94 }
-  ]
-}
-Pick 3 to 5 standalone 30s-60s moments within [0, duration].
-
-2. "photo-reel" (Product Photo to Brand Ad Reel):
-Return JSON with captions (3 punchy ad hooks across [0, duration]), look settings (shape: "9:16", progressBar: true), overlays (built-in SFX like "sfx_whoosh" or "sfx_ding"), and a friendly "note".
-
-3. "video" (Full Video Editor):
-Return ONLY valid JSON matching:
-{
-    "addSuspenseHook": boolean,
-  "cameraMove": "none"|"crash-zoom"|"dolly-in"|"handheld"|"whip-pan",
-  "filmLook": "clean"|"imax"|"noir"|"cyberpunk"|"kodak",
+  "addSuspenseHook": boolean,
   "removeSilences": boolean,
   "enhanceVoice": boolean,
+  "cameraMove": "none"|"crash-zoom"|"dolly-in"|"handheld"|"whip-pan",
+  "filmLook": "clean"|"imax"|"noir"|"cyberpunk"|"kodak",
   "look": { "shape": "original"|"9:16"|"1:1"|"16:9", "speed": number, "brightness": number, "contrast": number, "saturate": number, "zoom": number, "progressBar": boolean },
   "captions": [{ "text": string, "start": number, "end": number, "x": number, "y": number, "scale": number, "font": "impact"|"modern"|"serif"|"handwritten"|"mono"|"neon", "color": string, "bgColor": string, "anim": "none"|"pop"|"fade"|"slide" }],
-  "overlays": [{ "assetId": string, "start": number, "chromaKey": boolean }],
-  "note": "Short friendly confirmation in simple English"
-}`;
+  "customSfx": [{ "start": number, "wave": "sine"|"square"|"sawtooth"|"triangle", "freqStart": number, "freqEnd": number, "duration": number, "noiseAmount": number }],
+  "shapes": [{ "kind": "line"|"curve"|"arrow"|"circle"|"box"|"crosshair", "start": number, "end": number, "x1": number, "y1": number, "x2": number, "y2": number, "color": string, "glow": boolean }],
+  "note": "Short friendly confirmation"
+}
+Coordinates x1, y1, x2, y2 are normalized 0.0 to 1.0.`;
+
 export async function POST(req: Request) {
   try {
     if (!process.env.GEMINI_API_KEY) {
-      return NextResponse.json(
-        { error: "Missing GEMINI_API_KEY in Vercel Environment Variables." },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Missing GEMINI_API_KEY." }, { status: 500 });
     }
+    const { mode = "video", prompt, duration, state, frames } = await req.json();
 
-    const body = await req.json();
-    const { mode = "video", prompt, duration, state, memeLibrary } = body;
+    const parts: Array<any> = [
+      {
+        text: `${SYSTEM_PROMPT}\nMode: ${mode}\nDuration: ${Number(duration || 10).toFixed(1)}s\nState: ${JSON.stringify(state || {})}\nUser Request: "${prompt}"`,
+      },
+    ];
 
-    if (!prompt || typeof prompt !== "string") {
-      return NextResponse.json({ error: "Please enter what you want edited." }, { status: 400 });
+    if (Array.isArray(frames)) {
+      for (const f of frames.slice(0, 8)) {
+        if (f?.dataUrl && typeof f.dataUrl === "string") {
+          const base64 = f.dataUrl.split(",")[1];
+          if (base64) {
+            parts.push({ text: `Frame at ${Number(f.time || 0).toFixed(1)}s:` });
+            parts.push({ inlineData: { mimeType: "image/jpeg", data: base64 } });
+          }
+        }
+      }
     }
-
-    const userContext = `
-Mode: ${mode}
-Total Duration: ${Number(duration || 10).toFixed(1)} seconds
-Available Meme & SFX IDs: ${JSON.stringify(memeLibrary || [])}
-Current Project State: ${JSON.stringify(state || {})}
-User Instruction: "${prompt}"
-`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
-      contents: [
-        { role: "user", parts: [{ text: SYSTEM_PROMPT + "\n\n" + userContext }] },
-      ],
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0.35,
-      },
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts }],
+      config: { responseMimeType: "application/json", temperature: 0.3 },
     });
-    const rawText = response.text || "{}";
-    const parsed = JSON.parse(rawText);
-    return NextResponse.json(parsed);
+
+    return NextResponse.json(JSON.parse(response.text || "{}"));
   } catch (err: any) {
-    console.error("AI Edit Error:", err);
-    return NextResponse.json(
-      { error: err?.message || "AI Director could not process this edit." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: err?.message || "AI Director error." }, { status: 500 });
   }
 }
