@@ -9,7 +9,7 @@ import {
 import { FontStyle, LookState, MemeAsset, ProjectState, TransitionType } from "@/app/types";
 import PreviewStage from "@/components/PreviewStage";
 import MultiTrackTimeline from "@/components/MultiTrackTimeline";
-import { BUILTIN_SFX, playBuiltinSfx } from "@/utils/sfxEngine";
+import { BUILTIN_SFX, playBuiltinSfx, playCustomSynthSfx } from "@/utils/sfxEngine";
 import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
 
 const DEFAULT_LOOK: LookState = {
@@ -164,7 +164,13 @@ export default function NativeStudioPage() {
         playBuiltinSfx(ov.assetId, acRef.current, destRef.current);
       }
     }
-  }, [currentTime, isPlaying, project.overlays]);
+        for (const sfx of project.customSfx || []) {
+      if (Math.abs(currentTime - sfx.start) < 0.18 && !playedSfxRef.current.has(sfx.id)) {
+        playedSfxRef.current.add(sfx.id);
+        playCustomSynthSfx(sfx, acRef.current, destRef.current);
+      }
+    }
+    }, [currentTime, isPlaying, project.overlays, project.customSfx]);
 
   const stopPlayback = () => {
     videoRef.current?.pause();
@@ -313,10 +319,14 @@ export default function NativeStudioPage() {
     setAiLoading(true);
     setStatus("AI editing...");
     try {
+            const frames = thumbs.map((dataUrl, i) => ({
+        time: ((i + 0.5) * duration) / Math.max(1, thumbs.length),
+        dataUrl,
+      }));
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project }),
+        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI failed");
