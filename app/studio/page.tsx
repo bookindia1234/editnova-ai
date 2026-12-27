@@ -88,7 +88,8 @@ export default function NativeStudioPage() {
   const [adjustKey, setAdjustKey] = useState<"brightness" | "contrast" | "saturate" | "zoom">("brightness");
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
-
+const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string }>>([]);
+  
   useEffect(() => {
     setUsage(getUserUsage());
   }, []);
@@ -324,10 +325,10 @@ export default function NativeStudioPage() {
         dataUrl,
       }));
             const overlayAssets = memeLib.filter((m) => m.kind === "video").map((m) => ({ id: m.id, name: m.name }));
-      const res = await fetch("/api/ai-edit", {
+            const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames, overlayAssets }),
+        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames, overlayAssets, referenceFrames: refFrames }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI failed");
@@ -754,10 +755,48 @@ export default function NativeStudioPage() {
         )}
                 {tab === "AI" && (
           <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
-            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+                        <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
               <button onClick={() => runAiEdit("Make a viral 9:16 Short")} style={tileBtn}>Make a Short</button>
               <button onClick={() => runAiEdit("Add viral captions")} style={tileBtn}>Add captions</button>
               <button onClick={() => runAiEdit("Do everything to make this viral")} style={tileBtn}>Full Viral</button>
+              <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", border: refFrames.length ? "2px solid #ffb300" : "none" }}>
+                {refFrames.length ? "Ref Ready ✓" : "+ Style Ref"}
+                <input
+                  type="file"
+                  accept="video/*"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    setStatus("Scanning reference style...");
+                    const rv = document.createElement("video");
+                    rv.src = URL.createObjectURL(f);
+                    rv.muted = true;
+                    rv.playsInline = true;
+                    await new Promise<void>((r) => (rv.onloadedmetadata = () => r()));
+                    const rd = rv.duration || 5;
+                    const c = document.createElement("canvas");
+                    c.width = 160;
+                    c.height = 90;
+                    const ctx = c.getContext("2d");
+                    const list: Array<{ time: number; dataUrl: string }> = [];
+                    for (let i = 0; i < 6; i++) {
+                      const t = Math.min(rd - 0.05, (i + 0.5) * (rd / 6));
+                      rv.currentTime = t;
+                      await new Promise<void>((r) => { rv.onseeked = () => r(); setTimeout(r, 250); });
+                      ctx?.drawImage(rv, 0, 0, c.width, c.height);
+                      list.push({ time: t, dataUrl: c.toDataURL("image/jpeg", 0.6) });
+                    }
+                    setRefFrames(list);
+                    setStatus("Reference loaded! Tap 'Clone Style' or type prompt");
+                  }}
+                  style={{ display: "none" }}
+                />
+              </label>
+              {refFrames.length > 0 && (
+                <button onClick={() => runAiEdit("Edit my first video in the exact same style as the reference video")} style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}>
+                  Clone Style
+                </button>
+              )}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <input
