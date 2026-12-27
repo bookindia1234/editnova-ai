@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, Pause, Upload, Scissors, Music, Sparkles, Lock } from "lucide-react";
-import { getUserUsage, recordVideoExport, spendAiCredits } from "@/utils/projectStore";
+import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/projectStore";
+import { getAuthHeaders } from "@/utils/supabase";
 import { generateMoodMusicUrl, MUSIC_MOODS } from "@/utils/sfxEngine";
 
 type ViralClip = {
@@ -156,17 +157,15 @@ export default function NativeViralClipperPage() {
     }
   };
 
-  const generateViralClips = async () => {
+    const generateViralClips = async () => {
     if (!duration) return setStatus("Select video first");
-    if (!spendAiCredits(20)) return setStatus("Needs 20 AI Credits");
-    setUsage(getUserUsage());
     setLoading(true);
     setStatus("Scanning for viral moments...");
 
     try {
       const res = await fetch("/api/ai-edit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({
           mode: "clipper",
           prompt: `Find top 4 standalone 30s-60s viral Shorts from a ${Math.round(duration)}s video.`,
@@ -174,6 +173,9 @@ export default function NativeViralClipperPage() {
         }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "AI error");
+      applyServerBilling(data.billing);
+      setUsage(getUserUsage());
       const s1 = Math.min(duration * 0.15, Math.max(0, duration - 40));
       const s2 = Math.min(duration * 0.5, Math.max(0, duration - 45));
       const found: Array<ViralClip> =
