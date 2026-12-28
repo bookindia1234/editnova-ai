@@ -14,6 +14,7 @@ import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/pro
 import { getAuthHeaders } from "@/utils/supabase";
 import { extractCompressedWavBase64 } from "@/utils/audioExtractor";
 import { detectBeatTimestamps } from "@/utils/beatDetector";
+import { detectSceneCuts } from "@/utils/sceneDetector";
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
@@ -436,6 +437,24 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
     setProject({ ...project, segs: beatSegs });
     setStatus(`Beat Synced! ${majorBeats.length} cuts snapped to beats`);
   };
+    const autoSplitScenes = async () => {
+    if (!videoFile || !duration) return setStatus("Upload a video first");
+    setStatus("Scanning scenes...");
+    const cuts = await detectSceneCuts(videoFile, duration);
+    if (!cuts.length) return setStatus("Single continuous scene detected");
+
+    pushHistory(project);
+    const points = [0, ...cuts, duration];
+    const sceneSegs = points.slice(0, -1).map((st, idx) => ({
+      id: `scn_${Date.now()}_${idx}`,
+      start: st,
+      end: points[idx + 1],
+      transition: (idx === 0 ? "none" : "fade") as TransitionType,
+    }));
+
+    setProject({ ...project, segs: sceneSegs });
+    setStatus(`Split into ${sceneSegs.length} scenes!`);
+  };
 
   const handleSaveExport = async () => {
     const c = canvasRef.current;
@@ -627,6 +646,9 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
                   style={{ display: "none" }}
                 />
               </label>
+                    <button onClick={autoSplitScenes} style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}>
+              Auto Scenes
+            </button>       
             </div>
           </div>
         )}
