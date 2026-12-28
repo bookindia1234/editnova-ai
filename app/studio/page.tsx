@@ -456,21 +456,33 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
     setProject({ ...project, segs: sceneSegs });
     setStatus(`Split into ${sceneSegs.length} scenes!`);
   };
-    const trackAndApply = async (mode: "blur" | "crosshair") => {
+      const trackAndApply = async (mode: "blur" | "crosshair" | "spotlight") => {
     if (!videoFile || !duration) return setStatus("Upload a video first");
-    setStatus("Tracking subject motion...");
+    setStatus("Tracking subject path...");
     const tr = await trackSubjectInVideo(videoFile, currentTime, Math.min(5, duration - currentTime), 0.5, 0.42);
     pushHistory(project);
 
-    if (mode === "blur") {
+    if (mode === "blur" || mode === "spotlight") {
       setProject({
         ...project,
         masks: [
           ...(project.masks || []),
-          { id: `trmk_${Date.now()}`, kind: "blur", start: tr.start, end: tr.end, x: tr.x1, y: tr.y1, endX: tr.x2, endY: tr.y2, w: tr.w, h: tr.h },
+          {
+            id: `trmk_${Date.now()}`,
+            kind: mode,
+            start: tr.start,
+            end: tr.end,
+            x: tr.x1,
+            y: tr.y1,
+            endX: tr.x2,
+            endY: tr.y2,
+            w: mode === "spotlight" ? 0.42 : tr.w,
+            h: mode === "spotlight" ? 0.42 : tr.h,
+            path: tr.path,
+          },
         ],
       });
-      setStatus("Face/Object tracked & blurred!");
+      setStatus(mode === "spotlight" ? "Spotlight tracked!" : "Subject tracked & blurred!");
     } else {
       setProject({
         ...project,
@@ -878,6 +890,7 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
               <button onClick={() => runAiEdit("Do everything to make this viral")} style={tileBtn}>Full Viral</button>
               <button onClick={() => trackAndApply("blur")} style={tileBtn}>Track Blur</button>
               <button onClick={() => trackAndApply("crosshair")} style={tileBtn}>Track Target</button>
+              <button onClick={() => trackAndApply("spotlight")} style={tileBtn}>Spotlight</button>
               <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", border: refFrames.length ? "2px solid #ffb300" : "none" }}>
                 {refFrames.length ? "Ref Ready ✓" : "+ Style Ref"}
                 <input
