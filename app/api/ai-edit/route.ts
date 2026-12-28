@@ -7,6 +7,8 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const SYSTEM_PROMPT = `You are EditNova Universal AI Video Director. You receive timestamped video frames, any uploaded secondary video/meme clips, optional Reference Video Frames to clone, and ANY creative instruction in English, Hindi, or Hinglish.
 If Reference Video Frames are provided, perform a COMPLETE STYLE CLONE: analyze the reference video's color grading (brightness, contrast, saturate, filmLook), caption font/color/bgColor/position/animation, aspect ratio, zoom/cameraMove, pacing (speed & silence removal), progress bar, and sound effect style—and apply that exact look and pacing to the user's primary video!
 Return ONLY valid JSON:
+If an Audio Track is attached, listen carefully to the actual spoken speech (English, Hindi, or Hinglish). When subtitles/captions are requested (or mode is "subtitles"), transcribe the exact spoken words into punchy 2-to-4 word subtitle segments with accurate start/end timestamps, placed cleanly at y=0.78, font="impact", anim="pop", and highlight key words in #ffb300 (or translate if requested).
+
 {
   "addSuspenseHook": boolean,
   "removeSilences": boolean,
@@ -23,6 +25,7 @@ Return ONLY valid JSON:
 }`;
 
 function computeServerCost(mode: string, prompt: string, hasRef: boolean): number {
+  if (mode === "subtitles") return 4;
   if (mode === "clipper") return 20;
   if (mode === "photo-reel") return 8;
   if (hasRef || /everything|viral|full edit|clone|poora|sab kuch/i.test(prompt)) return 10;
@@ -35,7 +38,7 @@ export async function POST(req: Request) {
     if (!process.env.GEMINI_API_KEY) {
       return NextResponse.json({ error: "Missing GEMINI_API_KEY." }, { status: 500 });
     }
-    const { mode = "video", prompt = "", duration, state, frames, overlayAssets, referenceFrames } = await req.json();
+    const { mode = "video", prompt = "", duration, state, frames, overlayAssets, referenceFrames, audioBase64 } = await req.json();
 
     const hasRef = Array.isArray(referenceFrames) && referenceFrames.length > 0;
     const cost = computeServerCost(mode, String(prompt), hasRef);
@@ -76,7 +79,10 @@ export async function POST(req: Request) {
         }
       }
     }
-
+    if (typeof audioBase64 === "string" && audioBase64.length > 20) {
+      parts.push({ text: "--- SPOKEN AUDIO TRACK ---" });
+      parts.push({ inlineData: { mimeType: "audio/wav", data: audioBase64 } });
+    }
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
       contents: [{ role: "user", parts }],
