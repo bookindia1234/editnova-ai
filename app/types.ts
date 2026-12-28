@@ -121,5 +121,6 @@ export type MaskBox = {
   h: number;
   endX?: number;
   endY?: number;
+  path?: Array<{ t: number; x: number; y: number }>;
 };
 
