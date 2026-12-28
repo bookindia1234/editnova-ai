@@ -6,6 +6,8 @@ export type Segment = {
   end: number;
   transition: TransitionType;
   isTeaser?: boolean;
+    removeBg?: boolean;
+  bgFill?: string;
 };
 
 export type FontStyle = "impact" | "modern" | "serif" | "handwritten" | "mono" | "neon";
