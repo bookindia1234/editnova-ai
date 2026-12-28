@@ -12,12 +12,49 @@ export type TrackResult = {
   path: Array<TrackPoint>;
 };
 
+let cocoModelPromise: Promise<any> | null = null;
+
+async function getNeuralDetector() {
+  if (typeof window === "undefined") return null;
+  if (!cocoModelPromise) {
+    cocoModelPromise = (async () => {
+      try {
+        if (!(window as any).tf) {
+          await new Promise<void>((res, rej) => {
+            const s = document.createElement("script");
+            s.src = "https://" + "cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js";
+            s.crossOrigin = "anonymous";
+            s.onload = () => res();
+            s.onerror = () => rej();
+            document.head.appendChild(s);
+          });
+        }
+        if (!(window as any).cocoSsd) {
+          await new Promise<void>((res, rej) => {
+            const s = document.createElement("script");
+            s.src = "https://" + "cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js";
+            s.crossOrigin = "anonymous";
+            s.onload = () => res();
+            s.onerror = () => rej();
+            document.head.appendChild(s);
+          });
+        }
+        if ((window as any).cocoSsd) {
+          return await (window as any).cocoSsd.load({ base: "lite_mobilenet_v2" });
+        }
+      } catch {}
+      return null;
+    })();
+  }
+  return cocoModelPromise;
+}
+
 export async function trackSubjectInVideo(
   videoFile: File,
   startTime = 0,
-  trackDuration = 5,
+  trackDuration = 60,
   anchorX = 0.5,
-  anchorY = 0.42
+  anchorY = 0.45
 ): Promise<TrackResult> {
   const fallback: TrackResult = {
     start: startTime,
@@ -26,8 +63,8 @@ export async function trackSubjectInVideo(
     y1: anchorY,
     x2: anchorX,
     y2: anchorY,
-    w: 0.28,
-    h: 0.28,
+    w: 0.3,
+    h: 0.32,
     path: [{ t: startTime, x: anchorX, y: anchorY }],
   };
 
@@ -46,8 +83,8 @@ export async function trackSubjectInVideo(
           return resolve({ ...fallback, end: Math.max(0.5, endT) });
         }
 
-        const cw = 96;
-        const ch = 54;
+        const cw = 256;
+        const ch = 144;
         const c = document.createElement("canvas");
         c.width = cw;
         c.height = ch;
@@ -58,95 +95,98 @@ export async function trackSubjectInVideo(
           video.currentTime = t;
           await new Promise<void>((r) => {
             video.onseeked = () => r();
-            setTimeout(r, 180);
+            setTimeout(r, 200);
           });
           ctx.drawImage(video, 0, 0, cw, ch);
         };
 
+        const model = await getNeuralDetector();
         await seekTo(startTime);
 
-        let startX = anchorX;
-        let startY = anchorY;
-        let boxW = 0.26;
-        let boxH = 0.28;
+        let curX = anchorX;
+        let curY = anchorY;
+        let boxW = 0.28;
+        let boxH = 0.32;
+        let targetClass = "";
 
-        if (typeof window !== "undefined" && "FaceDetector" in window) {
+        if (model) {
           try {
-            const detector = new (window as any).FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
-            const faces = await detector.detect(c);
-            if (faces && faces[0]?.boundingBox) {
-              const b = faces[0].boundingBox;
-              startX = (b.x + b.width / 2) / cw;
-              startY = (b.y + b.height / 2) / ch;
-              boxW = Math.max(0.18, (b.width / cw) * 1.35);
-              boxH = Math.max(0.18, (b.height / ch) * 1.35);
+            const preds = await model.detect(c);
+            if (Array.isArray(preds) && preds.length > 0) {
+              // Pick detected object closest to anchor
+              let best = preds[0];
+              let bestDist = Infinity;
+              for (const p of preds) {
+                const cx = (p.bbox[0] + p.bbox[2] / 2) / cw;
+                const cy = (p.bbox[1] + p.bbox[3] / 2) / ch;
+                const d = Math.hypot(cx - anchorX, cy - anchorY);
+                if (d < bestDist) {
+                  bestDist = d;
+                  best = p;
+                }
+              }
+              targetClass = best.class;
+              curX = (best.bbox[0] + best.bbox[2] / 2) / cw;
+              curY = (best.bbox[1] + best.bbox[3] / 2) / ch;
+              boxW = Math.max(0.16, Math.min(0.75, best.bbox[2] / cw));
+              boxH = Math.max(0.16, Math.min(0.75, best.bbox[3] / ch));
             }
           } catch {}
         }
 
-        const patchR = 6;
-        const sx0 = Math.max(patchR, Math.min(cw - patchR - 1, Math.round(startX * cw)));
-        const sy0 = Math.max(patchR, Math.min(ch - patchR - 1, Math.round(startY * ch)));
-        const refImg = ctx.getImageData(sx0 - patchR, sy0 - patchR, patchR * 2 + 1, patchR * 2 + 1).data;
-
-        let curPx = sx0;
-        let curPy = sy0;
         const path: Array<TrackPoint> = [
-          { t: Number(startTime.toFixed(2)), x: Number((sx0 / cw).toFixed(3)), y: Number((sy0 / ch).toFixed(3)) },
+          { t: Number(startTime.toFixed(2)), x: Number(curX.toFixed(3)), y: Number(curY.toFixed(3)) },
         ];
 
-        const steps = Math.max(4, Math.round((endT - startTime) / 0.35));
+        const stepSec = 0.4;
+        const steps = Math.max(3, Math.round((endT - startTime) / stepSec));
+
         for (let s = 1; s <= steps; s++) {
           const t = startTime + ((endT - startTime) * s) / steps;
           await seekTo(t);
-          const frame = ctx.getImageData(0, 0, cw, ch).data;
 
-          let bestX = curPx;
-          let bestY = curPy;
-          let bestErr = Infinity;
-          const searchR = 14;
-
-          for (let dy = -searchR; dy <= searchR; dy += 2) {
-            for (let dx = -searchR; dx <= searchR; dx += 2) {
-              const cx = curPx + dx;
-              const cy = curPy + dy;
-              if (cx < patchR || cx >= cw - patchR || cy < patchR || cy >= ch - patchR) continue;
-
-              let err = 0;
-              for (let py = -patchR; py <= patchR; py += 2) {
-                for (let px = -patchR; px <= patchR; px += 2) {
-                  const fIdx = ((cy + py) * cw + (cx + px)) * 4;
-                  const rIdx = ((py + patchR) * (patchR * 2 + 1) + (px + patchR)) * 4;
-                  err +=
-                    Math.abs(frame[fIdx] - refImg[rIdx]) +
-                    Math.abs(frame[fIdx + 1] - refImg[rIdx + 1]) +
-                    Math.abs(frame[fIdx + 2] - refImg[rIdx + 2]);
+          if (model) {
+            try {
+              const preds = await model.detect(c);
+              const candidates = targetClass ? preds.filter((p: any) => p.class === targetClass) : preds;
+              const list = candidates.length ? candidates : preds;
+              if (list.length > 0) {
+                let best = list[0];
+                let bestDist = Infinity;
+                for (const p of list) {
+                  const cx = (p.bbox[0] + p.bbox[2] / 2) / cw;
+                  const cy = (p.bbox[1] + p.bbox[3] / 2) / ch;
+                  const d = Math.hypot(cx - curX, cy - curY);
+                  if (d < bestDist) {
+                    bestDist = d;
+                    best = p;
+                  }
+                }
+                if (bestDist < 0.38) {
+                  curX = (best.bbox[0] + best.bbox[2] / 2) / cw;
+                  curY = (best.bbox[1] + best.bbox[3] / 2) / ch;
                 }
               }
-              if (err < bestErr) {
-                bestErr = err;
-                bestX = cx;
-                bestY = cy;
-              }
-            }
+            } catch {}
           }
-          curPx = bestX;
-          curPy = bestY;
+
           path.push({
             t: Number(t.toFixed(2)),
-            x: Number((curPx / cw).toFixed(3)),
-            y: Number((curPy / ch).toFixed(3)),
+            x: Number(curX.toFixed(3)),
+            y: Number(curY.toFixed(3)),
           });
         }
 
         URL.revokeObjectURL(video.src);
+        const first = path[0];
+        const last = path[path.length - 1];
         resolve({
           start: startTime,
           end: endT,
-          x1: Number((sx0 / cw).toFixed(3)),
-          y1: Number((sy0 / ch).toFixed(3)),
-          x2: Number((curPx / cw).toFixed(3)),
-          y2: Number((curPy / ch).toFixed(3)),
+          x1: first.x,
+          y1: first.y,
+          x2: last.x,
+          y2: last.y,
           w: Number(boxW.toFixed(3)),
           h: Number(boxH.toFixed(3)),
           path,
