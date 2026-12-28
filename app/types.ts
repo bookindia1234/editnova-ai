@@ -25,6 +25,9 @@ export type CaptionItem = {
   color: string;
   bgColor: string;
   anim: "none" | "pop" | "fade" | "slide";
+    endX?: number;
+  endY?: number;
+  endScale?: number;
 };
 
 export type MemeAsset = {
