@@ -196,6 +196,7 @@ useEffect(() => {
             offCanvas.width = targetW;
             offCanvas.height = targetH;
             offCtx.clearRect(0, 0, targetW, targetH);
+            offCtx.filter = "blur(2.5px)";
             offCtx.drawImage(segMaskCanvasRef.current, dx, dy, dw, dh);
             offCtx.globalCompositeOperation = "source-in";
             offCtx.filter = ctx.filter;
