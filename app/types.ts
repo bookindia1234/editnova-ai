@@ -66,6 +66,8 @@ export type LookState = {
   zoom: number;
   progressBar: boolean;
   enhanceVoice: boolean;
+    removeBg?: boolean;
+  bgFill?: string;
 };
 
 export type CustomSfxItem = {
