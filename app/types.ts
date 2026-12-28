@@ -100,4 +100,18 @@ export type ProjectState = {
   music: MusicItem[];
     customSfx?: Array<CustomSfxItem>;
   shapes?: Array<VectorShape>;
+    masks?: Array<MaskBox>;
 };
+export type MaskBox = {
+  id: string;
+  kind: "blur" | "spotlight" | "blackout";
+  start: number;
+  end: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  endX?: number;
+  endY?: number;
+};
+
