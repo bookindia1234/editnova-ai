@@ -482,6 +482,21 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
       setStatus("Target tracked across motion!");
     }
   };
+    const applyKeyframeMotion = (preset: "fly-up" | "zoom-in" | "slide-right") => {
+    if (!selectedLayer) return setStatus("Tap a text or sticker on screen first");
+    pushHistory(project);
+    const updateMotion = (item: any) => {
+      if (preset === "fly-up") return { ...item, y: 0.85, endY: 0.45 };
+      if (preset === "zoom-in") return { ...item, scale: 0.8, endScale: 1.35 };
+      return { ...item, x: 0.2, endX: 0.8 };
+    };
+    setProject({
+      ...project,
+      captions: selectedLayer.type === "caption" ? project.captions.map((c) => (c.id === selectedLayer.id ? updateMotion(c) : c)) : project.captions,
+      overlays: selectedLayer.type === "overlay" ? project.overlays.map((o) => (o.id === selectedLayer.id ? updateMotion(o) : o)) : project.overlays,
+    });
+    setStatus(`Applied ${preset} keyframe motion!`);
+  };
 
   const handleSaveExport = async () => {
     const c = canvasRef.current;
