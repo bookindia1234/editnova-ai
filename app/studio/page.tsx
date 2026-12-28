@@ -12,6 +12,7 @@ import MultiTrackTimeline from "@/components/MultiTrackTimeline";
 import { BUILTIN_SFX, playBuiltinSfx, playCustomSynthSfx } from "@/utils/sfxEngine";
 import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/projectStore";
 import { getAuthHeaders } from "@/utils/supabase";
+import { extractCompressedWavBase64 } from "@/utils/audioExtractor";
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
@@ -323,10 +324,11 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
         dataUrl,
       }));
       const overlayAssets = memeLib.filter((m) => m.kind === "video").map((m) => ({ id: m.id, name: m.name }));
+      const audioBase64 = videoFile ? await extractCompressedWavBase64(videoFile, 60) : null;
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: await getAuthHeaders(),
-        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames, overlayAssets, referenceFrames: refFrames }),
+        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames, overlayAssets, referenceFrames: refFrames, audioBase64 }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "AI failed");
@@ -666,6 +668,12 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
                   {st.label}
                 </button>
               ))}
+                <button
+                onClick={() => runAiEdit("Listen to the spoken audio and generate accurate timed word-by-word subtitles")}
+                style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}
+              >
+                Auto Subs
+              </button>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <input
