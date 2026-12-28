@@ -333,6 +333,46 @@ useEffect(() => {
           ctx.restore();
         }
       }
+            for (const mk of project.masks || []) {
+        if (t >= mk.start && t <= mk.end) {
+          const kp = Math.min(1, Math.max(0, (t - mk.start) / Math.max(0.1, mk.end - mk.start)));
+          const mx = (mk.endX !== undefined ? mk.x + (mk.endX - mk.x) * kp : mk.x) * targetW;
+          const my = (mk.endY !== undefined ? mk.y + (mk.endY - mk.y) * kp : mk.y) * targetH;
+          const mw = mk.w * targetW;
+          const mh = mk.h * targetH;
+          const left = mx - mw / 2;
+          const top = my - mh / 2;
+
+          ctx.save();
+          if (mk.kind === "blur" && offCtx && mw > 4 && mh > 4) {
+            const rx = Math.max(0, Math.min(targetW - 4, left));
+            const ry = Math.max(0, Math.min(targetH - 4, top));
+            const rw = Math.min(mw, targetW - rx);
+            const rh = Math.min(mh, targetH - ry);
+            const downW = Math.max(4, Math.round(rw / 14));
+            const downH = Math.max(4, Math.round(rh / 14));
+            offCanvas.width = downW;
+            offCanvas.height = downH;
+            offCtx.imageSmoothingEnabled = true;
+            offCtx.drawImage(c, rx, ry, rw, rh, 0, 0, downW, downH);
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(offCanvas, 0, 0, downW, downH, rx, ry, rw, rh);
+          } else if (mk.kind === "blackout") {
+            ctx.fillStyle = "#000000";
+            ctx.beginPath();
+            ctx.roundRect(left, top, mw, mh, 10);
+            ctx.fill();
+          } else if (mk.kind === "spotlight") {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
+            ctx.beginPath();
+            ctx.rect(0, 0, targetW, targetH);
+            ctx.roundRect(left, top, mw, mh, 16);
+            ctx.fill("evenodd");
+          }
+          ctx.restore();
+        }
+      }
+
             for (const sh of project.shapes || []) {
         if (t >= sh.start && t <= sh.end) {
           const p = Math.min(1, Math.max(0, (t - sh.start) / Math.max(0.25, (sh.end - sh.start) * 0.45)));
