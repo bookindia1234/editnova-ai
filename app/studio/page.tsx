@@ -768,6 +768,8 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
               >
                 Auto Subs
               </button>
+                          <button onClick={() => applyKeyframeMotion("fly-up")} style={tileBtn}>Fly Up</button>
+            <button onClick={() => applyKeyframeMotion("zoom-in")} style={tileBtn}>Zoom Pop</button>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <input
@@ -852,6 +854,16 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
                   {shape}
                 </button>
               ))}
+                          <button
+              onClick={() => {
+                pushHistory(project);
+                setProject({ ...project, look: { ...project.look, removeBg: !project.look.removeBg, bgFill: "#0f172a" } });
+                setStatus(!project.look.removeBg ? "AI Background Removal ON" : "Background restored");
+              }}
+              style={{ ...tileBtn, background: project.look.removeBg ? "#ffb300" : "#333", color: project.look.removeBg ? "#000" : "#fff", fontWeight: 700 }}
+            >
+              {project.look.removeBg ? "BG Off ✓" : "Remove BG"}
+            </button>
             </div>
           </div>
         )}
