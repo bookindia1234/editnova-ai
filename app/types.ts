@@ -21,13 +21,13 @@ export type CaptionItem = {
   y: number;
   scale: number;
   rotation: number;
+  endX?: number;
+  endY?: number;
+  endScale?: number;
   font: FontStyle;
   color: string;
   bgColor: string;
   anim: "none" | "pop" | "fade" | "slide";
-    endX?: number;
-  endY?: number;
-  endScale?: number;
 };
 
 export type MemeAsset = {
@@ -46,6 +46,9 @@ export type OverlayItem = {
   y: number;
   scale: number;
   rotation: number;
+    endX?: number;
+  endY?: number;
+  endScale?: number;
   mode: "visual" | "audio-only";
   chromaKey: boolean;
 };
