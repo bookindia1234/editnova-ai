@@ -49,7 +49,10 @@ export default function PreviewStage({
     let lastDraw = 0;
     const offCanvas = document.createElement("canvas");
     const offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
-
+  const segmenterRef = useRef<any>(null);
+  const segMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const segBusyRef = useRef(false);
+    
     const render = (now: number) => {
       rafId = requestAnimationFrame(render);
       if (now - lastDraw < 32) return; // Smooth ~30fps cap so phone never lags
