@@ -15,6 +15,7 @@ import { getAuthHeaders } from "@/utils/supabase";
 import { extractCompressedWavBase64 } from "@/utils/audioExtractor";
 import { detectBeatTimestamps } from "@/utils/beatDetector";
 import { detectSceneCuts } from "@/utils/sceneDetector";
+import { trackSubjectInVideo } from "@/utils/subjectTracker";
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
@@ -455,6 +456,32 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
     setProject({ ...project, segs: sceneSegs });
     setStatus(`Split into ${sceneSegs.length} scenes!`);
   };
+    const trackAndApply = async (mode: "blur" | "crosshair") => {
+    if (!videoFile || !duration) return setStatus("Upload a video first");
+    setStatus("Tracking subject motion...");
+    const tr = await trackSubjectInVideo(videoFile, currentTime, Math.min(5, duration - currentTime), 0.5, 0.42);
+    pushHistory(project);
+
+    if (mode === "blur") {
+      setProject({
+        ...project,
+        masks: [
+          ...(project.masks || []),
+          { id: `trmk_${Date.now()}`, kind: "blur", start: tr.start, end: tr.end, x: tr.x1, y: tr.y1, endX: tr.x2, endY: tr.y2, w: tr.w, h: tr.h },
+        ],
+      });
+      setStatus("Face/Object tracked & blurred!");
+    } else {
+      setProject({
+        ...project,
+        shapes: [
+          ...(project.shapes || []),
+          { id: `trsh_${Date.now()}`, kind: "crosshair", start: tr.start, end: tr.end, x1: tr.x1, y1: tr.y1, x2: tr.x2, y2: tr.y2, color: "#ffb300", glow: true },
+        ],
+      });
+      setStatus("Target tracked across motion!");
+    }
+  };
 
   const handleSaveExport = async () => {
     const c = canvasRef.current;
@@ -819,6 +846,8 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
               <button onClick={() => runAiEdit("Make a viral 9:16 Short")} style={tileBtn}>Make a Short</button>
               <button onClick={() => runAiEdit("Add viral captions")} style={tileBtn}>Add captions</button>
               <button onClick={() => runAiEdit("Do everything to make this viral")} style={tileBtn}>Full Viral</button>
+              <button onClick={() => trackAndApply("blur")} style={tileBtn}>Track Blur</button>
+              <button onClick={() => trackAndApply("crosshair")} style={tileBtn}>Track Target</button>
               <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", border: refFrames.length ? "2px solid #ffb300" : "none" }}>
                 {refFrames.length ? "Ref Ready ✓" : "+ Style Ref"}
                 <input
