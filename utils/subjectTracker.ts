@@ -1,3 +1,5 @@
+export type TrackPoint = { t: number; x: number; y: number };
+
 export type TrackResult = {
   start: number;
   end: number;
@@ -7,6 +9,7 @@ export type TrackResult = {
   y2: number;
   w: number;
   h: number;
+  path: Array<TrackPoint>;
 };
 
 export async function trackSubjectInVideo(
@@ -25,6 +28,7 @@ export async function trackSubjectInVideo(
     y2: anchorY,
     w: 0.28,
     h: 0.28,
+    path: [{ t: startTime, x: anchorX, y: anchorY }],
   };
 
   return new Promise((resolve) => {
@@ -66,7 +70,6 @@ export async function trackSubjectInVideo(
         let boxW = 0.26;
         let boxH = 0.28;
 
-        // 1. Hardware FaceDetector if supported by device browser
         if (typeof window !== "undefined" && "FaceDetector" in window) {
           try {
             const detector = new (window as any).FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
@@ -81,16 +84,18 @@ export async function trackSubjectInVideo(
           } catch {}
         }
 
-        // 2. Capture initial template patch around (startX, startY)
         const patchR = 6;
         const sx0 = Math.max(patchR, Math.min(cw - patchR - 1, Math.round(startX * cw)));
         const sy0 = Math.max(patchR, Math.min(ch - patchR - 1, Math.round(startY * ch)));
         const refImg = ctx.getImageData(sx0 - patchR, sy0 - patchR, patchR * 2 + 1, patchR * 2 + 1).data;
 
-        // 3. Track template position to endT
         let curPx = sx0;
         let curPy = sy0;
-        const steps = 6;
+        const path: Array<TrackPoint> = [
+          { t: Number(startTime.toFixed(2)), x: Number((sx0 / cw).toFixed(3)), y: Number((sy0 / ch).toFixed(3)) },
+        ];
+
+        const steps = Math.max(4, Math.round((endT - startTime) / 0.35));
         for (let s = 1; s <= steps; s++) {
           const t = startTime + ((endT - startTime) * s) / steps;
           await seekTo(t);
@@ -108,7 +113,6 @@ export async function trackSubjectInVideo(
               if (cx < patchR || cx >= cw - patchR || cy < patchR || cy >= ch - patchR) continue;
 
               let err = 0;
-              let idx = 0;
               for (let py = -patchR; py <= patchR; py += 2) {
                 for (let px = -patchR; px <= patchR; px += 2) {
                   const fIdx = ((cy + py) * cw + (cx + px)) * 4;
@@ -117,7 +121,6 @@ export async function trackSubjectInVideo(
                     Math.abs(frame[fIdx] - refImg[rIdx]) +
                     Math.abs(frame[fIdx + 1] - refImg[rIdx + 1]) +
                     Math.abs(frame[fIdx + 2] - refImg[rIdx + 2]);
-                  idx++;
                 }
               }
               if (err < bestErr) {
@@ -129,6 +132,11 @@ export async function trackSubjectInVideo(
           }
           curPx = bestX;
           curPy = bestY;
+          path.push({
+            t: Number(t.toFixed(2)),
+            x: Number((curPx / cw).toFixed(3)),
+            y: Number((curPy / ch).toFixed(3)),
+          });
         }
 
         URL.revokeObjectURL(video.src);
@@ -141,6 +149,7 @@ export async function trackSubjectInVideo(
           y2: Number((curPy / ch).toFixed(3)),
           w: Number(boxW.toFixed(3)),
           h: Number(boxH.toFixed(3)),
+          path,
         });
       };
 
