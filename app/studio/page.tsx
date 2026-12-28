@@ -327,7 +327,7 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
         dataUrl,
       }));
       const overlayAssets = memeLib.filter((m) => m.kind === "video").map((m) => ({ id: m.id, name: m.name }));
-      const audioBase64 = videoFile ? await extractCompressedWavBase64(videoFile, 60) : null;
+      const audioBase64 = videoFile ? await extractCompressedWavBase64(videoFile, 120) : null;
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: await getAuthHeaders(),
@@ -511,8 +511,11 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
     setExporting(true);
     setExportUrl(null);
     setStatus("Saving video...");
-    v.currentTime = project.segs[0]?.start || 0;
-    await new Promise((r) => setTimeout(r, 300));
+        v.currentTime = project.segs[0]?.start || 0;
+    await new Promise<void>((r) => {
+      v.addEventListener("seeked", () => r(), { once: true });
+      setTimeout(r, 400);
+    });
 
     const mime = ["video/mp4", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
     const stream = new MediaStream([
