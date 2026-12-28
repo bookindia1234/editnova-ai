@@ -13,6 +13,7 @@ import { BUILTIN_SFX, playBuiltinSfx, playCustomSynthSfx } from "@/utils/sfxEngi
 import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/projectStore";
 import { getAuthHeaders } from "@/utils/supabase";
 import { extractCompressedWavBase64 } from "@/utils/audioExtractor";
+import { detectBeatTimestamps } from "@/utils/beatDetector";
 
 const DEFAULT_LOOK: LookState = {
   shape: "original",
@@ -409,6 +410,32 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
       setAiLoading(false);
     }
   };
+    const syncVideoToBeats = async () => {
+    const source: File | string | null = project.music[0]?.url || videoFile;
+    if (!source || !duration) return setStatus("Upload a video or music first");
+    setStatus("Detecting music beats...");
+    const allBeats = await detectBeatTimestamps(source, duration);
+    // Pick strong major beats spaced at least 1.2s apart for clean visual cuts
+    const majorBeats: Array<number> = [];
+    for (const b of allBeats) {
+      if (b > 0.6 && b < duration - 0.6 && (!majorBeats.length || b - majorBeats[majorBeats.length - 1] >= 1.2)) {
+        majorBeats.push(b);
+      }
+    }
+    if (!majorBeats.length) return setStatus("No strong beats detected");
+
+    pushHistory(project);
+    const points = [0, ...majorBeats, duration];
+    const beatSegs = points.slice(0, -1).map((st, idx) => ({
+      id: `bseg_${Date.now()}_${idx}`,
+      start: st,
+      end: points[idx + 1],
+      transition: (idx === 0 ? "none" : idx % 2 === 1 ? "zoom" : "fade") as TransitionType,
+    }));
+
+    setProject({ ...project, segs: beatSegs });
+    setStatus(`Beat Synced! ${majorBeats.length} cuts snapped to beats`);
+  };
 
   const handleSaveExport = async () => {
     const c = canvasRef.current;
@@ -641,6 +668,9 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
               </button>
               <button onClick={() => setProject({ ...project, look: { ...project.look, enhanceVoice: !project.look.enhanceVoice } })} style={tileBtn}>
                 {project.look.enhanceVoice ? "Mic ON" : "Clean mic"}
+              </button>
+                            <button onClick={syncVideoToBeats} style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}>
+                Beat Sync
               </button>
             </div>
             <select value={selectedMemeId} onChange={(e) => setSelectedMemeId(e.target.value)} style={pillInput}>
