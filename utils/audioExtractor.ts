@@ -1,11 +1,11 @@
-export async function extractCompressedWavBase64(file: File, maxSeconds = 60): Promise<string | null> {
+export async function extractCompressedWavBase64(file: File, maxSeconds = 75): Promise<string | null> {
   try {
     const arrayBuf = await file.arrayBuffer();
     const ac = new AudioContext();
     const decoded = await ac.decodeAudioData(arrayBuf);
     await ac.close();
 
-    const targetRate = 8000;
+    const targetRate = 16000;
     const duration = Math.min(maxSeconds, decoded.duration);
     const frameCount = Math.max(1, Math.floor(duration * targetRate));
 
