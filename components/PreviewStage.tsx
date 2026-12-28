@@ -182,7 +182,38 @@ useEffect(() => {
           ctx.clip();
         }
         ctx.globalAlpha = fadeAlpha;
-        ctx.drawImage(v, (targetW - dw) / 2 + offsetX, (targetH - dh) / 2 + offsetY, dw, dh);
+                const dx = (targetW - dw) / 2 + offsetX;
+        const dy = (targetH - dh) / 2 + offsetY;
+        ctx.filter = `brightness(${L.brightness}%) contrast(${L.contrast}%) saturate(${L.saturate}%)`;
+        if (L.removeBg && segmenterRef.current) {
+          if (!segBusyRef.current && v.readyState >= 2) {
+            segBusyRef.current = true;
+            segmenterRef.current.send({ image: v }).catch(() => {
+              segBusyRef.current = false;
+            });
+          }
+          if (segMaskCanvasRef.current && offCtx) {
+            offCanvas.width = targetW;
+            offCanvas.height = targetH;
+            offCtx.clearRect(0, 0, targetW, targetH);
+            offCtx.drawImage(segMaskCanvasRef.current, dx, dy, dw, dh);
+            offCtx.globalCompositeOperation = "source-in";
+            offCtx.filter = ctx.filter;
+            offCtx.drawImage(v, dx, dy, dw, dh);
+            offCtx.filter = "none";
+            offCtx.globalCompositeOperation = "source-over";
+
+            ctx.filter = "none";
+            ctx.fillStyle = L.bgFill || "#0f172a";
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(offCanvas, 0, 0);
+          } else {
+            ctx.drawImage(v, dx, dy, dw, dh);
+          }
+        } else {
+          ctx.drawImage(v, dx, dy, dw, dh);
+        }
+        ctx.filter = "none";
         ctx.restore();
       }
       for (const ov of project.overlays) {
@@ -203,10 +234,14 @@ useEffect(() => {
         if (active && "videoWidth" in el && el.videoWidth && ov.mode === "visual") {
           const vw = el.videoWidth;
           const vh = el.videoHeight;
-          const baseW = targetW * 0.42 * ov.scale;
-          const baseH = (vh / vw) * baseW;
-          const cx = ov.x * targetW;
-          const cy = ov.y * targetH;
+                  const kp = Math.min(1, Math.max(0, (t - ov.start) / Math.max(0.1, ov.end - ov.start)));
+        const curScale = ov.endScale !== undefined ? ov.scale + (ov.endScale - ov.scale) * kp : ov.scale;
+        const curX = ov.endX !== undefined ? ov.x + (ov.endX - ov.x) * kp : ov.x;
+        const curY = ov.endY !== undefined ? ov.y + (ov.endY - ov.y) * kp : ov.y;
+        const baseW = targetW * 0.42 * curScale;
+        const baseH = (vh / vw) * baseW;
+        const cx = curX * targetW;
+        const cy = curY * targetH;
 
           ctx.save();
           ctx.translate(cx, cy);
@@ -246,10 +281,14 @@ useEffect(() => {
           if (cap.anim === "fade" && elapsed < 0.35) animAlpha = elapsed / 0.35;
           if (cap.anim === "slide" && elapsed < 0.3) slideY = (1 - elapsed / 0.3) * 40;
 
-          const fontSize = Math.round(Math.min(targetW, targetH) * 0.065 * cap.scale * animScale);
-          const fontStr = (FONT_MAP[cap.font] || FONT_MAP.modern).replace("{sz}", String(fontSize));
-          const cx = cap.x * targetW;
-          const cy = cap.y * targetH + slideY;
+                  const kp = Math.min(1, Math.max(0, (t - cap.start) / Math.max(0.1, cap.end - cap.start)));
+        const curScale = cap.endScale !== undefined ? cap.scale + (cap.endScale - cap.scale) * kp : cap.scale;
+        const curX = cap.endX !== undefined ? cap.x + (cap.endX - cap.x) * kp : cap.x;
+        const curY = cap.endY !== undefined ? cap.y + (cap.endY - cap.y) * kp : cap.y;
+        const fontSize = Math.round(Math.min(targetW, targetH) * 0.065 * curScale * animScale);
+        const fontStr = (FONT_MAP[cap.font] || FONT_MAP.modern).replace("{sz}", String(fontSize));
+        const cx = curX * targetW;
+        const cy = curY * targetH + slideY;
 
           ctx.save();
           ctx.globalAlpha = animAlpha;
