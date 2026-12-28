@@ -343,18 +343,22 @@ useEffect(() => {
         if (t >= mk.start && t <= mk.end) {
                  let normX = mk.x;
        let normY = mk.y;
-       if (mk.path && mk.path.length > 1) {
-         const idx = mk.path.findIndex((pt) => pt.t >= t);
-         if (idx <= 0) {
-           normX = mk.path[0].x;
-           normY = mk.path[0].y;
-         } else {
-           const p0 = mk.path[idx - 1];
-           const p1 = mk.path[idx];
-           const segP = Math.min(1, Math.max(0, (t - p0.t) / Math.max(0.05, p1.t - p0.t)));
-           normX = p0.x + (p1.x - p0.x) * segP;
-           normY = p0.y + (p1.y - p0.y) * segP;
-         }
+                 if (mk.path && mk.path.length > 1) {
+            const idx = mk.path.findIndex((pt) => pt.t >= t);
+            if (idx === -1) {
+              const last = mk.path[mk.path.length - 1];
+              normX = last.x;
+              normY = last.y;
+            } else if (idx === 0) {
+              normX = mk.path[0].x;
+              normY = mk.path[0].y;
+            } else {
+              const p0 = mk.path[idx - 1];
+              const p1 = mk.path[idx];
+              const segP = Math.min(1, Math.max(0, (t - p0.t) / Math.max(0.05, p1.t - p0.t)));
+              normX = p0.x + (p1.x - p0.x) * segP;
+              normY = p0.y + (p1.y - p0.y) * segP;
+            }
        } else {
          const kp = Math.min(1, Math.max(0, (t - mk.start) / Math.max(0.1, mk.end - mk.start)));
          normX = mk.endX !== undefined ? mk.x + (mk.endX - mk.x) * kp : mk.x;
