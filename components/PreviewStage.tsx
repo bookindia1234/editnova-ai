@@ -203,10 +203,16 @@ useEffect(() => {
             offCtx.filter = "none";
             offCtx.globalCompositeOperation = "source-over";
 
-            ctx.filter = "none";
-            ctx.fillStyle = L.bgFill || "#0f172a";
-            ctx.fillRect(0, 0, targetW, targetH);
-            ctx.drawImage(offCanvas, 0, 0);
+                     ctx.filter = "none";
+         if (L.bgFill === "blur") {
+           ctx.filter = "blur(16px)";
+           ctx.drawImage(v, dx, dy, dw, dh);
+           ctx.filter = "none";
+         } else {
+           ctx.fillStyle = L.bgFill || "#0f172a";
+           ctx.fillRect(0, 0, targetW, targetH);
+         }
+         ctx.drawImage(offCanvas, 0, 0);
           } else {
             ctx.drawImage(v, dx, dy, dw, dh);
           }
@@ -335,9 +341,27 @@ useEffect(() => {
       }
             for (const mk of project.masks || []) {
         if (t >= mk.start && t <= mk.end) {
-          const kp = Math.min(1, Math.max(0, (t - mk.start) / Math.max(0.1, mk.end - mk.start)));
-          const mx = (mk.endX !== undefined ? mk.x + (mk.endX - mk.x) * kp : mk.x) * targetW;
-          const my = (mk.endY !== undefined ? mk.y + (mk.endY - mk.y) * kp : mk.y) * targetH;
+                 let normX = mk.x;
+       let normY = mk.y;
+       if (mk.path && mk.path.length > 1) {
+         const idx = mk.path.findIndex((pt) => pt.t >= t);
+         if (idx <= 0) {
+           normX = mk.path[0].x;
+           normY = mk.path[0].y;
+         } else {
+           const p0 = mk.path[idx - 1];
+           const p1 = mk.path[idx];
+           const segP = Math.min(1, Math.max(0, (t - p0.t) / Math.max(0.05, p1.t - p0.t)));
+           normX = p0.x + (p1.x - p0.x) * segP;
+           normY = p0.y + (p1.y - p0.y) * segP;
+         }
+       } else {
+         const kp = Math.min(1, Math.max(0, (t - mk.start) / Math.max(0.1, mk.end - mk.start)));
+         normX = mk.endX !== undefined ? mk.x + (mk.endX - mk.x) * kp : mk.x;
+         normY = mk.endY !== undefined ? mk.y + (mk.endY - mk.y) * kp : mk.y;
+       }
+       const mx = normX * targetW;
+       const my = normY * targetH;
           const mw = mk.w * targetW;
           const mh = mk.h * targetH;
           const left = mx - mw / 2;
