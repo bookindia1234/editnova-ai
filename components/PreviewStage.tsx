@@ -43,15 +43,56 @@ export default function PreviewStage({
 }: Props) {
   const dragRef = useRef<{ type: "caption" | "overlay"; id: string } | null>(null);
   const lastUiSyncRef = useRef<number>(0);
+const segmenterRef = useRef<any>(null);
+  const segMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const segBusyRef = useRef(false);
+  
+useEffect(() => {
+  if (!project.look.removeBg || segmenterRef.current || typeof window === "undefined") return;
+  let cancelled = false;
+  const loadSegmenter = async () => {
+    try {
+      if (!(window as any).SelfieSegmentation) {
+        await new Promise<void>((res, rej) => {
+          const s = document.createElement("script");
+          s.src = "https://" + "cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js";
+          s.crossOrigin = "anonymous";
+          s.onload = () => res();
+          s.onerror = () => rej();
+          document.head.appendChild(s);
+        });
+      }
+      if (cancelled || !(window as any).SelfieSegmentation) return;
+      const seg = new (window as any).SelfieSegmentation({
+        locateFile: (file: string) => "https://" + "cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/" + file,
+      });
+      seg.setOptions({ modelSelection: 1 });
+      seg.onResults((results: any) => {
+        segBusyRef.current = false;
+        if (!results?.segmentationMask) return;
+        if (!segMaskCanvasRef.current) segMaskCanvasRef.current = document.createElement("canvas");
+        const mc = segMaskCanvasRef.current;
+        mc.width = results.segmentationMask.width || 320;
+        mc.height = results.segmentationMask.height || 180;
+        const mctx = mc.getContext("2d");
+        if (mctx) {
+          mctx.clearRect(0, 0, mc.width, mc.height);
+          mctx.drawImage(results.segmentationMask, 0, 0, mc.width, mc.height);
+        }
+      });
+      segmenterRef.current = seg;
+    } catch {}
+  };
+  loadSegmenter();
+  return () => { cancelled = true; };
+}, [project.look.removeBg]);
 
   useEffect(() => {
     let rafId: number;
     let lastDraw = 0;
     const offCanvas = document.createElement("canvas");
     const offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
-  const segmenterRef = useRef<any>(null);
-  const segMaskCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const segBusyRef = useRef(false);
+  
     
     const render = (now: number) => {
       rafId = requestAnimationFrame(render);
