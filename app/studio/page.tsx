@@ -459,7 +459,7 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
       const trackAndApply = async (mode: "blur" | "crosshair" | "spotlight") => {
     if (!videoFile || !duration) return setStatus("Upload a video first");
     setStatus("Tracking subject path...");
-    const tr = await trackSubjectInVideo(videoFile, currentTime, Math.min(5, duration - currentTime), 0.5, 0.42);
+        const tr = await trackSubjectInVideo(videoFile, currentTime, duration - currentTime, 0.5, 0.45);
     pushHistory(project);
 
     if (mode === "blur" || mode === "spotlight") {
