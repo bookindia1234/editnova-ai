@@ -2,13 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Check, Sparkles, ArrowLeft, ShieldCheck } from "lucide-react";
-import { activatePlan, PlanTier } from "@/utils/projectStore";
-import { getAuthHeaders, syncPlanFromCloud } from "@/utils/supabase";
+import { Check, Sparkles, ArrowLeft } from "lucide-react";
 
 const PLANS: Array<{
-  tier: PlanTier;
+  tier: string;
   name: string;
   price: string;
   tagline: string;
@@ -55,76 +52,10 @@ const PLANS: Array<{
 ];
 
 export default function EditNovaPricingPage() {
-  const paymentsLive = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
-  const router = useRouter();
   const [status, setStatus] = useState("");
-  const [busyTier, setBusyTier] = useState<string | null>(null);
 
-  const loadRazorpayScript = () =>
-    new Promise<boolean>((resolve) => {
-      if (typeof window !== "undefined" && (window as any).Razorpay) return resolve(true);
-      const s = document.createElement("script");
-      s.src = "https://razorpay.com";
-      s.onload = () => resolve(true);
-      s.onerror = () => resolve(false);
-      document.body.appendChild(s);
-    });
-
-  const handleCheckout = async (tier: PlanTier, name: string) => {
-    setBusyTier(tier);
-    setStatus("Creating secure payment order…");
-    try {
-      const headers = await getAuthHeaders();
-      if (!headers.Authorization) {
-        router.push("/login");
-        return;
-      }
-
-      const loaded = await loadRazorpayScript();
-      if (!loaded) throw new Error("Could not load Razorpay checkout.");
-
-      const res = await fetch("/api/razorpay/order", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ tier }),
-      });
-      const orderData = await res.json();
-      if (!res.ok) throw new Error(orderData.error || "Order failed");
-
-      const rzp = new (window as any).Razorpay({
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
-        amount: orderData.amount,
-        currency: orderData.currency,
-        name: "EditNova AI",
-        description: `${name} (30 Days)`,
-        order_id: orderData.orderId,
-        prefill: { email: orderData.email },
-        theme: { color: "#6e7bff" },
-        handler: async (response: any) => {
-          setStatus("Verifying payment…");
-          const vRes = await fetch("/api/razorpay/verify", {
-            method: "POST",
-            headers,
-            body: JSON.stringify({ ...response, tier }),
-          });
-          const vData = await vRes.json();
-          if (!vRes.ok) {
-            setStatus(vData.error || "Verification failed");
-            return;
-          }
-          activatePlan(tier);
-          await syncPlanFromCloud();
-          setStatus(`${name} activated! Redirecting…`);
-          router.push("/dashboard");
-        },
-      });
-      rzp.open();
-      setStatus("");
-    } catch (err: any) {
-      setStatus(err.message || "Payment error");
-    } finally {
-      setBusyTier(null);
-    }
+  const handlePlanClick = (name: string) => {
+    setStatus(`${name} checkout is currently disabled — you can create and export videos for free in Studio.`);
   };
 
   return (
@@ -133,12 +64,12 @@ export default function EditNovaPricingPage() {
         <Link href="/dashboard" className="en-btn" style={{ minHeight: 34, padding: "4px 12px" }}>
           <ArrowLeft size={14} /> Dashboard
         </Link>
-        <span style={{ fontSize: 12, color: "#8b93ff", fontWeight: 600 }}>30-Day Plans</span>
+        <span style={{ fontSize: 12, color: "#8b93ff", fontWeight: 600 }}>Plans</span>
       </div>
 
       <div style={{ marginBottom: 18 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Upgrade EditNova AI</h1>
-        <p style={{ fontSize: 12, color: "#83858f" }}>Remove watermarks, unlock AI Clipper & Brand Reel, and get monthly AI credits.</p>
+        <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>EditNova AI Plans</h1>
+        <p style={{ fontSize: 12, color: "#83858f" }}>Compare creator tiers. All video editing and exports are currently free to use.</p>
       </div>
 
       {status && (
@@ -171,7 +102,7 @@ export default function EditNovaPricingPage() {
               </div>
               <div style={{ textAlign: "right" }}>
                 <span style={{ fontSize: 20, fontWeight: 700 }}>{plan.price}</span>
-                <span style={{ fontSize: 11, color: "#83858f" }}>/30d</span>
+                <span style={{ fontSize: 11, color: "#83858f" }}>/mo</span>
               </div>
             </div>
 
@@ -185,19 +116,14 @@ export default function EditNovaPricingPage() {
             </div>
 
             <button
-              onClick={() => handleCheckout(plan.tier, plan.name)}
-              disabled={busyTier === plan.tier}
+              onClick={() => handlePlanClick(plan.name)}
               className={`en-btn ${plan.popular ? "en-btn-primary" : ""}`}
               style={{ width: "100%", minHeight: 38 }}
             >
-              <Sparkles size={14} /> {busyTier === plan.tier ? "Opening Checkout…" : `Pay ${plan.price} with UPI / Card`}
+              <Sparkles size={14} /> Select {plan.name}
             </button>
           </div>
         ))}
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 18, fontSize: 11, color: "#83858f" }}>
-        <ShieldCheck size={14} color="#8b93ff" /> Secured by Razorpay • Instant UPI & Card activation
       </div>
     </div>
   );
