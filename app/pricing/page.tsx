@@ -4,160 +4,132 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Check, Sparkles, ArrowLeft, ShieldCheck } from "lucide-react";
 import { activatePlan, PlanTier } from "@/utils/projectStore";
+
 const PLANS: Array<{
-  id: PlanTier;
+  tier: PlanTier;
   name: string;
   price: string;
-  tag: string;
-  highlight: boolean;
+  tagline: string;
+  popular?: boolean;
   features: Array<string>;
 }> = [
   {
-    id: "starter",
-    name: "Starter Monthly",
+    tier: "starter",
+    name: "Starter Creator",
     price: "₹499",
-    tag: "For Reels & Shorts",
-    highlight: false,
+    tagline: "For daily Reels & YouTube Shorts",
     features: [
-      "15 Videos / month (up to 10 mins each)",
-      "720p HD export with small EditNova watermark",
-      "80 AI Credits / month (English & Hinglish AI)",
-      "Unlimited manual timeline, text, memes & SFX",
+      "30 Video Exports / month (No Watermark)",
+      "80 AI Magic Director Credits / month",
+      "Auto Subtitles, Beat Sync & Scene Cuts",
+      "Full 1080p HD Export",
     ],
   },
   {
-    id: "pro",
+    tier: "pro",
     name: "Pro Creator",
     price: "₹1,499",
-    tag: "Most Popular",
-    highlight: true,
+    tagline: "Best for full-time creators & editors",
+    popular: true,
     features: [
-      "50 Videos / month (up to 1 Hour each)",
-      "1080p Full HD • 100% Watermark-Free",
-      "Long-to-Shorts AI Viral Clipper unlocked",
-      "Photo-to-Brand-Reels + Suspense Hook Builder",
-      "400 AI Credits / month + Studio Mic Enhancer",
+      "Unlimited Video Exports (No Watermark)",
+      "400 AI Magic Director Credits / month",
+      "Long-to-Shorts Viral Clipper Unlocked",
+      "Photo-to-Brand-Reel Ad Maker Unlocked",
     ],
   },
   {
-    id: "ultra",
+    tier: "ultra",
     name: "Ultra Studio",
     price: "₹2,999",
-    tag: "Unlimited Power",
-    highlight: false,
+    tagline: "For agencies & high-volume brands",
     features: [
-      "Unlimited Videos / month (2+ Hours each)",
-      "4K Ultra HD (2160p) • 100% Watermark-Free",
-      "Unlimited Long-to-Shorts Clipper & Photo Reels",
-      "1,200 AI Credits / month + Priority AI Speed",
+      "Unlimited Everything + Priority AI",
+      "1,200 AI Magic Director Credits / month",
+      "Full Commercial & Client Rights",
+      "Dedicated Priority Rendering",
     ],
   },
 ];
 
-export default function PricingPage() {
-  const [msg, setMsg] = useState("");
+export default function EditNovaPricingPage() {
+  const [status, setStatus] = useState("");
 
-  const handleSubscribe = (tier: PlanTier, name: string, price: string) => {
+  const handleSelectPlan = (tier: PlanTier, name: string) => {
     activatePlan(tier);
-    setMsg(`Razorpay checkout ready for ${name} (${price}/mo). Plan activated—redirecting to Dashboard...`);
-    setTimeout(() => (window.location.href = "/dashboard"), 1200);
+    setStatus(`${name} preview activated! Connect Razorpay UPI keys in Vercel for live billing.`);
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#07090f", color: "#f8fafc", padding: "24px 16px" }}>
-      <div style={{ maxWidth: 1120, margin: "0 auto" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 32 }}>
-          <Link href="/" style={{ color: "#94a3b8", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14 }}>
-            <ArrowLeft size={16} /> Back to Home
-          </Link>
-          <Link href="/dashboard" style={{ color: "#f59e0b", textDecoration: "none", fontWeight: 700, fontSize: 14 }}>
-            Open Dashboard →
-          </Link>
+    <div style={{ maxWidth: 460, minHeight: "100dvh", margin: "0 auto", padding: "16px 14px 32px", color: "#ececee", fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+        <Link href="/dashboard" className="en-btn" style={{ minHeight: 34, padding: "4px 12px" }}>
+          <ArrowLeft size={14} /> Dashboard
+        </Link>
+        <span style={{ fontSize: 12, color: "#8b93ff", fontWeight: 600 }}>Monthly Plans</span>
+      </div>
+
+      <div style={{ marginBottom: 18 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Upgrade EditNova AI</h1>
+        <p style={{ fontSize: 12, color: "#83858f" }}>Remove watermarks, unlock AI Clipper & Brand Reel, and get monthly AI credits.</p>
+      </div>
+
+      {status && (
+        <div className="en-card" style={{ padding: 12, marginBottom: 14, borderColor: "#8b93ff", fontSize: 12, color: "#aab0ff" }}>
+          {status}
         </div>
+      )}
 
-        <div style={{ textAlign: "center", marginBottom: 36 }}>
-          <span style={{ background: "rgba(245,158,11,0.15)", color: "#f59e0b", padding: "6px 14px", borderRadius: 99, fontSize: 12, fontWeight: 700 }}>
-            1 FREE VIDEO INCLUDED • MONTHLY SUBSCRIPTIONS
-          </span>
-          <h1 style={{ fontSize: "clamp(28px, 5vw, 44px)", margin: "14px 0 10px" }}>
-            Choose Your EditNova Monthly Plan
-          </h1>
-          <p style={{ color: "#94a3b8", maxWidth: 560, margin: "0 auto", fontSize: 15 }}>
-            Try your first video completely free. Upgrade anytime via UPI, Cards, or Netbanking to unlock higher limits, 4K quality, and Long-to-Shorts AI clipping.
-          </p>
-        </div>
-
-        {msg && (
-          <div style={{ background: "#111827", border: "1px solid #f59e0b", color: "#fbbf24", padding: 14, borderRadius: 12, marginBottom: 24, textAlign: "center", fontSize: 14 }}>
-            {msg}
-          </div>
-        )}
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 20, marginBottom: 40 }}>
-          {PLANS.map((plan) => (
-            <div
-              key={plan.id}
-              style={{
-                background: plan.highlight ? "linear-gradient(180deg, #161d2f 0%, #0e131f 100%)" : "#0e131f",
-                border: plan.highlight ? "2px solid #f59e0b" : "1px solid #1e293b",
-                borderRadius: 20,
-                padding: 24,
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-              }}
-            >
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        {PLANS.map((plan) => (
+          <div
+            key={plan.tier}
+            className="en-card"
+            style={{
+              padding: 18,
+              borderColor: plan.popular ? "#8b93ff" : "rgba(255,255,255,0.08)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                  <strong style={{ fontSize: 18 }}>{plan.name}</strong>
-                  <span style={{ background: plan.highlight ? "#f59e0b" : "#1e293b", color: plan.highlight ? "#000" : "#94a3b8", fontSize: 11, fontWeight: 800, padding: "4px 10px", borderRadius: 99 }}>
-                    {plan.tag}
-                  </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 16, fontWeight: 700 }}>{plan.name}</span>
+                  {plan.popular && (
+                    <span style={{ fontSize: 10, fontWeight: 700, background: "linear-gradient(160deg, #8b93ff, #4b55e8)", color: "#fff", padding: "2px 8px", borderRadius: 6 }}>
+                      POPULAR
+                    </span>
+                  )}
                 </div>
-                <div style={{ margin: "16px 0" }}>
-                  <span style={{ fontSize: 38, fontWeight: 900 }}>{plan.price}</span>
-                  <span style={{ color: "#94a3b8", fontSize: 14 }}> / month</span>
-                </div>
-                <ul style={{ listStyle: "none", padding: 0, margin: "20px 0", display: "flex", flexDirection: "column", gap: 12 }}>
-                  {plan.features.map((f) => (
-                    <li key={f} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "#cbd5e1" }}>
-                      <Check size={16} color="#10b981" style={{ flexShrink: 0 }} /> {f}
-                    </li>
-                  ))}
-                </ul>
+                <div style={{ fontSize: 12, color: "#83858f", marginTop: 2 }}>{plan.tagline}</div>
               </div>
-              <button
-                onClick={() => handleSubscribe(plan.id, plan.name, plan.price)}
-                style={{
-                  width: "100%",
-                  background: plan.highlight ? "#f59e0b" : "#1e293b",
-                  color: plan.highlight ? "#000" : "#fff",
-                  border: 0,
-                  borderRadius: 12,
-                  padding: "12px 16px",
-                  fontWeight: 800,
-                  fontSize: 15,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                }}
-              >
-                <Sparkles size={16} /> Subscribe {plan.price}/mo
-              </button>
+              <div style={{ textAlign: "right" }}>
+                <span style={{ fontSize: 20, fontWeight: 700 }}>{plan.price}</span>
+                <span style={{ fontSize: 11, color: "#83858f" }}>/mo</span>
+              </div>
             </div>
-          ))}
-        </div>
 
-        <div style={{ textAlign: "center", color: "#64748b", fontSize: 12, display: "flex", justifyContent: "center", gap: 16, flexWrap: "wrap" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-            <ShieldCheck size={14} /> Secure UPI & Card Payments via Razorpay
-          </span>
-          <Link href="/legal" style={{ color: "#94a3b8" }}>Privacy Policy</Link>
-          <Link href="/legal" style={{ color: "#94a3b8" }}>Terms of Service</Link>
-          <Link href="/legal" style={{ color: "#94a3b8" }}>Refund Policy</Link>
-        </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}>
+              {plan.features.map((feat) => (
+                <div key={feat} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#c9ccdc" }}>
+                  <Check size={14} color="#8b93ff" />
+                  <span>{feat}</span>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => handleSelectPlan(plan.tier, plan.name)}
+              className={`en-btn ${plan.popular ? "en-btn-primary" : ""}`}
+              style={{ width: "100%", minHeight: 38 }}
+            >
+              <Sparkles size={14} /> Choose {plan.name}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 18, fontSize: 11, color: "#83858f" }}>
+        <ShieldCheck size={14} color="#8b93ff" /> Cancel anytime • Instant UPI & Card activation
       </div>
     </div>
   );
