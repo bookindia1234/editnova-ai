@@ -237,7 +237,7 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
       c.height = 62;
       const ctx = c.getContext("2d");
       const list: Array<string> = [];
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 18; i++) {
         v.currentTime = Math.min(d - 0.05, (i + 0.5) * (d / 6));
         await new Promise<void>((res) => {
           v.addEventListener("seeked", () => res(), { once: true });
@@ -396,6 +396,27 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
             })),
           ]
         : project.overlays;
+            const nextSegs =
+        Array.isArray(data.segments) && data.segments.length > 0
+          ? data.segments
+              .map((s: any, idx: number) => ({
+                id: `aiseg_${Date.now()}_${idx}`,
+                start: Math.max(0, Math.min(duration - 0.1, Number(s.start || 0))),
+                end: Math.max(0.1, Math.min(duration, Number(s.end || duration))),
+                transition: (s.transition || "none") as TransitionType,
+                speed: Number(s.speed || 1),
+              }))
+              .filter((s: any) => s.end - s.start > 0.15)
+          : project.segs;
+      setProject({
+        ...project,
+        segs: nextSegs,
+        look: { ...project.look, ...(data.look || {}), enhanceVoice: data.enhanceVoice ?? project.look.enhanceVoice },
+        captions: nextCaps,
+        customSfx: nextSfx,
+        shapes: nextShapes,
+        overlays: nextOverlays,
+      });
       setProject({
         ...project,
         look: { ...project.look, ...(data.look || {}), enhanceVoice: data.enhanceVoice ?? project.look.enhanceVoice },
