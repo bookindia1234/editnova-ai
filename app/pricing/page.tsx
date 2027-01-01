@@ -55,6 +55,7 @@ const PLANS: Array<{
 ];
 
 export default function EditNovaPricingPage() {
+  const paymentsLive = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
   const router = useRouter();
   const [status, setStatus] = useState("");
   const [busyTier, setBusyTier] = useState<string | null>(null);
