@@ -3,16 +3,16 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Scissors, ShoppingBag, Film, Crown, LogIn, UserCheck } from "lucide-react";
-import { getUserUsage, UsageStats } from "@/utils/projectStore";
-import { getCurrentUserEmail, signOutUser, syncPlanFromCloud } from "@/utils/supabase";
+import { getUserUsage } from "@/utils/projectStore";
+import { supabase, signOutUser, syncPlanFromCloud } from "@/utils/supabase";
 
 export default function EditNovaDashboardPage() {
-  const [usage, setUsage] = useState<UsageStats | null>(null);
+  const [usage, setUsage] = useState<ReturnType<typeof getUserUsage> | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
     setUsage(getUserUsage());
-    getCurrentUserEmail().then((em) => setUserEmail(em));
+    supabase?.auth.getUser().then(({ data }) => setUserEmail(data.user?.email || null));
     syncPlanFromCloud().then(() => setUsage(getUserUsage()));
   }, []);
 
