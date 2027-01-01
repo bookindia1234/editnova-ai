@@ -6,6 +6,7 @@ export type Segment = {
   end: number;
   transition: TransitionType;
   isTeaser?: boolean;
+  speed?: number;
     removeBg?: boolean;
   bgFill?: string;
 };
