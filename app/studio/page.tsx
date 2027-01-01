@@ -417,14 +417,6 @@ const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string
         shapes: nextShapes,
         overlays: nextOverlays,
       });
-      setProject({
-        ...project,
-        look: { ...project.look, ...(data.look || {}), enhanceVoice: data.enhanceVoice ?? project.look.enhanceVoice },
-        captions: nextCaps,
-        customSfx: nextSfx,
-        shapes: nextShapes,
-        overlays: nextOverlays,
-      });
       if (data.removeSilences) await removeSilences();
       setStatus(data.note || "Done");
     } catch (e: any) {
