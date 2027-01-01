@@ -16,17 +16,7 @@ export type PlanLimits = {
 };
 
 export const PLAN_CONFIG: Record<PlanTier, PlanLimits> = {
-  trial: {
-    tier: "trial",
-    name: "Free Trial",
-    price: "₹0",
-    maxVideos: 1,
-    maxDurationSec: 600,
-    maxRes: "720p",
-    watermark: false,
-    canClipper: true,
-    canPhotoReel: true,
-    maxCredits: 10,
+    trial: { name: "Free Trial", maxVideos: 9999, maxCredits: 200, watermark: true },
   },
   starter: {
     tier: "starter",
