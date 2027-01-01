@@ -151,6 +151,8 @@ useEffect(() => {
 
       if (v.videoWidth) {
         const activeSeg = project.segs.find((s) => t >= s.start && t <= s.end);
+        const targetSpeed = activeSeg?.speed || L.speed;
+    if (v.playbackRate !== targetSpeed) v.playbackRate = targetSpeed;
         let extraZoom = 1;
         let fadeAlpha = 1;
         let offsetX = 0;
