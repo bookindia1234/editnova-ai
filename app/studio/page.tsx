@@ -2,1039 +2,1012 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  Scissors, Music, Type, Sliders, Sparkles, Maximize2, Palette,
-  Play, Pause, Undo2, Redo2, Upload
-} from "lucide-react";
-import { FontStyle, LookState, MemeAsset, ProjectState, TransitionType } from "@/app/types";
-import PreviewStage from "@/components/PreviewStage";
-import MultiTrackTimeline from "@/components/MultiTrackTimeline";
-import { BUILTIN_SFX, playBuiltinSfx, playCustomSynthSfx } from "@/utils/sfxEngine";
 import { getUserUsage, recordVideoExport, applyServerBilling } from "@/utils/projectStore";
 import { getAuthHeaders } from "@/utils/supabase";
 import { extractCompressedWavBase64 } from "@/utils/audioExtractor";
 import { detectBeatTimestamps } from "@/utils/beatDetector";
 import { detectSceneCuts } from "@/utils/sceneDetector";
-import { trackSubjectInVideo } from "@/utils/subjectTracker";
 
-const DEFAULT_LOOK: LookState = {
-  shape: "original",
-  speed: 1,
-  voiceVol: 1,
-  musicVol: 0.25,
-  brightness: 100,
-  contrast: 100,
-  saturate: 100,
-  zoom: 1,
-  progressBar: false,
-  enhanceVoice: false,
+type Clip = { id: number; u: string; file?: File; a: number; b: number; d: number; sp: number };
+type AudioClip = { id: number; tr: number; u: string; name: string; s: number; a: number; b: number; len: number };
+type TextClip = {
+  id: number;
+  tr: number;
+  t: string;
+  s: number;
+  a: number;
+  b: number;
+  x: number;
+  y: number;
+  size: number;
+  f: keyof typeof FONTS;
+  st: keyof typeof STYLES;
+  col: string;
 };
 
-const TRANSITIONS: Array<TransitionType> = ["none", "fade", "slide-left", "slide-up", "zoom", "zoom-out", "circle"];
-const QUALITIES: Array<"480p" | "720p" | "1080p"> = ["480p", "720p", "1080p"];
+const FONTS = {
+  Sans: "'Inter', sans-serif",
+  Serif: "'Playfair Display', serif",
+  Bold: "'Bebas Neue', sans-serif",
+  Script: "'Pacifico', cursive",
+  Mono: "'Space Mono', monospace",
+  Marker: "'Permanent Marker', cursive",
+};
 
-const FILTERS = [
-  { name: "None", bg: "#333", b: 100, c: 100, s: 100 },
-  { name: "Fresh", bg: "#14639e", b: 106, c: 105, s: 118 },
-  { name: "Clear", bg: "#0f559a", b: 110, c: 112, s: 105 },
-  { name: "Warm", bg: "#7a4a2a", b: 104, c: 108, s: 122 },
-  { name: "Film", bg: "#46606e", b: 96, c: 118, s: 88 },
-  { name: "Mood", bg: "#4a4636", b: 90, c: 122, s: 75 },
+const STYLES: Record<string, React.CSSProperties> = {
+  Shadow: { textShadow: "0 2px 8px #000" },
+  Plain: {},
+  Outline: { WebkitTextStroke: "3px #000", paintOrder: "stroke fill" },
+  Box: { background: "rgba(0,0,0,0.72)", padding: "2px 8px", borderRadius: 6 },
+  Label: { background: "#fff", color: "#111", padding: "2px 8px", borderRadius: 6 },
+  Neon: { textShadow: "0 0 8px #3df, 0 0 24px #3df" },
+};
+
+const FILTERS: Array<[string, string]> = [
+  ["None", ""],
+  ["Mono", "grayscale(1)"],
+  ["Noir", "grayscale(1) contrast(1.4)"],
+  ["Silver", "grayscale(1) brightness(1.15)"],
+  ["Sepia", "sepia(.9)"],
+  ["Warm", "sepia(.35) saturate(1.3)"],
+  ["Cool", "hue-rotate(15deg) saturate(.9)"],
+  ["Vivid", "saturate(1.7)"],
+  ["Punch", "contrast(1.3) saturate(1.3)"],
+  ["Fade", "contrast(.8) brightness(1.1) saturate(.8)"],
+  ["Vintage", "sepia(.5) contrast(.9) brightness(1.05)"],
+  ["Cinema", "contrast(1.2) saturate(.8) brightness(.9)"],
+  ["Sunset", "sepia(.3) hue-rotate(-20deg) saturate(1.6)"],
+  ["Teal", "sepia(.4) hue-rotate(130deg)"],
 ];
-
-export default function NativeStudioPage() {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const musicRef = useRef<HTMLAudioElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const overlayElsRef = useRef<Record<string, HTMLVideoElement | HTMLAudioElement>>({});
-  const recorderRef = useRef<MediaRecorder | null>(null);
-
-  const acRef = useRef<AudioContext | null>(null);
-  const destRef = useRef<MediaStreamAudioDestinationNode | null>(null);
-  const voiceGainRef = useRef<GainNode | null>(null);
-  const musicGainRef = useRef<GainNode | null>(null);
-  const compressorRef = useRef<DynamicsCompressorNode | null>(null);
-  const playedSfxRef = useRef<Set<string>>(new Set());
+export default function EditNovaStudioPage() {
+  const vidRef = useRef<HTMLVideoElement | null>(null);
+  const tlRef = useRef<HTMLDivElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const audioElsRef = useRef<Record<number, HTMLAudioElement>>({});
+  const thumbsCacheRef = useRef<Record<string, Array<string>>>({});
+  const nextIdRef = useRef(1);
+  const rafRef = useRef<number>(0);
 
   const [usage, setUsage] = useState(getUserUsage());
-  const [qualityIdx, setQualityIdx] = useState(1);
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [duration, setDuration] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [clips, setClips] = useState<Array<Clip>>([]);
+  const [music, setMusic] = useState<Array<AudioClip>>([]);
+  const [texts, setTexts] = useState<Array<TextClip>>([]);
+  const [bright, setBright] = useState(100);
+  const [contrast, setContrast] = useState(100);
+  const [filter, setFilter] = useState("");
+  const [ratio, setRatio] = useState("auto");
+  const [muted, setMuted] = useState(false);
+
+  const [tab, setTab] = useState<"Edit" | "Music" | "Text" | "Adjust" | "Filter" | "Frame" | "AI">("Edit");
+  const [textSubTab, setTextSubTab] = useState<"Font" | "Style" | "Colour" | "Size">("Font");
+  const [T, setT] = useState(0);
+  const [zoom, setZoom] = useState(40);
+  const [selectedClipIdx, setSelectedClipIdx] = useState(0);
+  const [selectedItemId, setSelectedItemId] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [thumbs, setThumbs] = useState<Array<string>>([]);
-  const [selectedSegId, setSelectedSegId] = useState<string | null>(null);
-  const [selectedLayer, setSelectedLayer] = useState<{ type: "caption" | "overlay"; id: string } | null>(null);
-  const [tab, setTab] = useState<"Trim" | "Music" | "Text" | "Adjust" | "Filter" | "Frame" | "AI">("Trim");
-  const [status, setStatus] = useState("");
+  const [msg, setMsg] = useState("");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
 
-  const [project, setProject] = useState<ProjectState>({
-    mode: "video",
-    look: { ...DEFAULT_LOOK },
-    segs: [],
-    captions: [],
-    overlays: [],
-    music: [],
-  });
   const [past, setPast] = useState<Array<string>>([]);
   const [future, setFuture] = useState<Array<string>>([]);
 
-  const [memeLib, setMemeLib] = useState<Array<MemeAsset>>(
-    BUILTIN_SFX.map((s) => ({ id: s.id, name: s.name, kind: "builtin-sfx", url: "" }))
-  );
-  const [selectedMemeId, setSelectedMemeId] = useState(BUILTIN_SFX[0].id);
-
-  const [capText, setCapText] = useState("");
-  const [capColor, setCapColor] = useState("#ffffff");
-  const [capFont, setCapFont] = useState<FontStyle>("impact");
-
-  const [adjustKey, setAdjustKey] = useState<"brightness" | "contrast" | "saturate" | "zoom">("brightness");
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
-const [refFrames, setRefFrames] = useState<Array<{ time: number; dataUrl: string }>>([]);
-  
   useEffect(() => {
     setUsage(getUserUsage());
   }, []);
 
-  const fmt = (s: number) =>
-    `${Math.floor(s / 60).toString().padStart(2, "0")}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
-  const pushHistory = (curr: ProjectState) => {
-    setPast((p) => [...p.slice(-20), JSON.stringify(curr)]);
+  const clipLen = (c: { a: number; b: number; sp?: number }) => (c.b - c.a) / (c.sp || 1);
+  const totalDur = clips.reduce((sum, c) => sum + clipLen(c), 0);
+  const startOf = (idx: number) => clips.slice(0, idx).reduce((sum, c) => sum + clipLen(c), 0);
+
+  const clipIndexAt = (t: number) => {
+    let i = 0;
+    while (i < clips.length - 1 && t >= startOf(i + 1)) i++;
+    return i;
+  };
+  const snapState = () => JSON.stringify({ clips, music, texts, bright, contrast, filter, ratio });
+
+  const commitChange = (fn: () => void) => {
+    stopPlayback();
+    setPast((p) => [...p.slice(-25), snapState()]);
     setFuture([]);
+    fn();
   };
 
   const undo = () => {
     if (!past.length) return;
+    stopPlayback();
+    setFuture((f) => [snapState(), ...f]);
     const prev = JSON.parse(past[past.length - 1]);
-    setFuture((f) => [JSON.stringify(project), ...f]);
     setPast((p) => p.slice(0, -1));
-    setProject(prev);
+    setClips(prev.clips);
+    setMusic(prev.music);
+    setTexts(prev.texts);
+    setBright(prev.bright);
+    setContrast(prev.contrast);
+    setFilter(prev.filter);
+    setRatio(prev.ratio);
   };
 
   const redo = () => {
     if (!future.length) return;
+    stopPlayback();
+    setPast((p) => [...p, snapState()]);
     const next = JSON.parse(future[0]);
-    setPast((p) => [...p, JSON.stringify(project)]);
     setFuture((f) => f.slice(1));
-    setProject(next);
+    setClips(next.clips);
+    setMusic(next.music);
+    setTexts(next.texts);
+    setBright(next.bright);
+    setContrast(next.contrast);
+    setFilter(next.filter);
+    setRatio(next.ratio);
   };
-    const initAudio = () => {
-    try {
-      if (!acRef.current && videoRef.current && musicRef.current) {
-        const ac = new AudioContext();
-        const dest = ac.createMediaStreamDestination();
-        const vSrc = ac.createMediaElementSource(videoRef.current);
-        const comp = ac.createDynamicsCompressor();
-        comp.threshold.value = -24;
-        comp.ratio.value = 12;
-        const vGain = ac.createGain();
-        vSrc.connect(comp);
-        comp.connect(vGain);
-        vGain.connect(ac.destination);
-        vGain.connect(dest);
 
-        const mSrc = ac.createMediaElementSource(musicRef.current);
-        const mGain = ac.createGain();
-        mSrc.connect(mGain);
-        mGain.connect(ac.destination);
-        mGain.connect(dest);
-
-        acRef.current = ac;
-        destRef.current = dest;
-        voiceGainRef.current = vGain;
-        musicGainRef.current = mGain;
-        compressorRef.current = comp;
-      }
-      if (acRef.current?.state === "suspended") acRef.current.resume();
-    } catch {}
+  const seekVideoTo = (timeVal: number) => {
+    const v = vidRef.current;
+    if (!v || !clips.length) return;
+    const i = clipIndexAt(timeVal);
+    const c = clips[i];
+    if (!c) return;
+    const targetSrcTime = c.a + Math.min(clipLen(c), Math.max(0, timeVal - startOf(i))) * c.sp;
+    if (v.dataset.u !== c.u) {
+      v.dataset.u = c.u;
+      v.src = c.u;
+      v.onloadedmetadata = () => {
+        v.currentTime = targetSrcTime;
+      };
+    } else if (Math.abs(v.currentTime - targetSrcTime) > 0.04) {
+      v.currentTime = targetSrcTime;
+    }
+    v.playbackRate = c.sp;
   };
-  
-  useEffect(() => {
-    if (voiceGainRef.current) voiceGainRef.current.gain.value = project.look.voiceVol;
-    if (musicGainRef.current) musicGainRef.current.gain.value = project.look.musicVol;
-    if (compressorRef.current) compressorRef.current.ratio.value = project.look.enhanceVoice ? 12 : 1;
-    if (videoRef.current) videoRef.current.playbackRate = project.look.speed;
-  }, [project.look]);
 
   useEffect(() => {
-    if (!isPlaying || !acRef.current) {
-      playedSfxRef.current.clear();
-      return;
-    }
-    for (const ov of project.overlays) {
-      if (ov.assetId.startsWith("sfx_") && Math.abs(currentTime - ov.start) < 0.16 && !playedSfxRef.current.has(ov.id)) {
-        playedSfxRef.current.add(ov.id);
-        playBuiltinSfx(ov.assetId, acRef.current, destRef.current);
+    if (!isPlaying) {
+      seekVideoTo(T);
+      if (tlRef.current && Math.abs(tlRef.current.scrollLeft - T * zoom) > 3) {
+        tlRef.current.scrollLeft = T * zoom;
       }
     }
-        for (const sfx of project.customSfx || []) {
-      if (Math.abs(currentTime - sfx.start) < 0.18 && !playedSfxRef.current.has(sfx.id)) {
-        playedSfxRef.current.add(sfx.id);
-        playCustomSynthSfx(sfx, acRef.current, destRef.current);
-      }
-    }
-    }, [currentTime, isPlaying, project.overlays, project.customSfx]);
+  }, [T, clips, zoom]);
 
   const stopPlayback = () => {
-    videoRef.current?.pause();
-    musicRef.current?.pause();
-    Object.values(overlayElsRef.current).forEach((el) => el.pause());
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    vidRef.current?.pause();
+    Object.values(audioElsRef.current).forEach((a) => a.pause());
     setIsPlaying(false);
-    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
   };
 
   const togglePlay = async () => {
-    const v = videoRef.current;
-    if (!v || !duration) return setStatus("Tap + Video to upload");
-    if (!v.paused) return stopPlayback();
-    initAudio();
-    if (v.currentTime >= duration - 0.15) v.currentTime = project.segs[0]?.start || 0;
-    if (project.music.length > 0 && musicRef.current) {
-      musicRef.current.src = project.music[0].url;
-      musicRef.current.play().catch(() => {});
-    }
+    if (isPlaying) return stopPlayback();
+    if (!clips.length) return setMsg("Add a video with +");
+    let curT = T >= totalDur - 0.1 ? 0 : T;
+    setT(curT);
+    seekVideoTo(curT);
+    const v = vidRef.current;
+    if (!v) return;
     try {
       await v.play();
       setIsPlaying(true);
     } catch {
-      setStatus("Tap Play again");
-    }
-  };
-  const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    const v = videoRef.current;
-    if (!f || !v) return;
-    stopPlayback();
-    setVideoFile(f);
-    setExportUrl(null);
-    v.src = URL.createObjectURL(f);
-    v.load();
-  };
-
-  const onVideoLoaded = async () => {
-    const v = videoRef.current;
-    if (!v) return;
-    const d = isFinite(v.duration) ? v.duration : 0;
-    if (d > usage.limits.maxDurationSec) {
-      setStatus(`Max ${Math.round(usage.limits.maxDurationSec / 60)}m on ${usage.limits.name}`);
+      setMsg("Tap Play again");
       return;
     }
-    setDuration(d);
-    setProject({
-      mode: "video",
-      look: { ...DEFAULT_LOOK },
-      segs: [{ id: `seg_${Date.now()}`, start: 0, end: d, transition: "none" }],
-      captions: [],
-      overlays: [],
-      music: [],
-    });
-    try {
-      const c = document.createElement("canvas");
-      c.width = 110;
-      c.height = 62;
-      const ctx = c.getContext("2d");
-      const list: Array<string> = [];
-      for (let i = 0; i < 18; i++) {
-        v.currentTime = Math.min(d - 0.05, (i + 0.5) * (d / 6));
-        await new Promise<void>((res) => {
-          v.addEventListener("seeked", () => res(), { once: true });
-          setTimeout(res, 300);
-        });
-        ctx?.drawImage(v, 0, 0, c.width, c.height);
-        list.push(c.toDataURL("image/jpeg", 0.6));
+
+    let idx = clipIndexAt(curT);
+    const loop = () => {
+      const c = clips[idx];
+      if (!c) return stopPlayback();
+      if (!v.seeking) {
+        v.playbackRate = c.sp;
+        curT = startOf(idx) + Math.max(0, v.currentTime - c.a) / c.sp;
+        if (v.currentTime >= c.b - 0.05 || v.ended) {
+          idx++;
+          if (idx >= clips.length) {
+            setT(totalDur);
+            stopPlayback();
+            return;
+          }
+          curT = startOf(idx);
+          const nextClip = clips[idx];
+          if (v.dataset.u !== nextClip.u) {
+            v.dataset.u = nextClip.u;
+            v.src = nextClip.u;
+          }
+          v.currentTime = nextClip.a;
+          v.play().catch(() => stopPlayback());
+        }
       }
-      setThumbs(list);
-    } catch {}
-    v.pause();
-    v.currentTime = 0;
-    setIsPlaying(false);
-    setStatus("");
+      music.forEach((m) => {
+        const a = audioElsRef.current[m.id] || (audioElsRef.current[m.id] = new Audio(m.u));
+        if (curT >= m.s && curT < m.s + clipLen(m)) {
+          const targetA = m.a + (curT - m.s);
+          if (a.paused || Math.abs(a.currentTime - targetA) > 0.35) {
+            a.currentTime = targetA;
+            a.play().catch(() => {});
+          }
+        } else {
+          a.pause();
+        }
+      });
+      setT(curT);
+      if (tlRef.current) tlRef.current.scrollLeft = curT * zoom;
+      rafRef.current = requestAnimationFrame(loop);
+    };
+    rafRef.current = requestAnimationFrame(loop);
+  };
+  const extractThumbs = (url: string): Promise<{ d: number; list: Array<string> }> =>
+    new Promise((resolve) => {
+      const v = document.createElement("video");
+      const cv = document.createElement("canvas");
+      const out: Array<string> = [];
+      v.muted = true;
+      v.preload = "auto";
+      v.src = url;
+      v.onerror = () => resolve({ d: 0, list: [] });
+      v.onloadedmetadata = () => {
+        const d = v.duration;
+        const n = Math.min(20, Math.max(4, Math.ceil(d)));
+        cv.width = 80;
+        cv.height = 112;
+        v.onseeked = () => {
+          cv.getContext("2d")?.drawImage(v, 0, 0, 80, 112);
+          out.push(cv.toDataURL("image/jpeg", 0.6));
+          if (out.length < n) {
+            v.currentTime = ((out.length + 0.5) * d) / n;
+          } else {
+            resolve({ d, list: out });
+          }
+        };
+        v.currentTime = (0.5 * d) / n;
+      };
+    });
+
+  const handleVideoFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    for (const f of files) {
+      setMsg("Loading video…");
+      const u = URL.createObjectURL(f);
+      const { d, list } = await extractThumbs(u);
+      if (!d) {
+        setMsg("Could not read video");
+        continue;
+      }
+      thumbsCacheRef.current[u] = list;
+      commitChange(() => {
+        const newClip: Clip = { id: nextIdRef.current++, u, file: f, a: 0, b: d, d, sp: 1 };
+        setClips((prev) => [...prev, newClip]);
+        setSelectedClipIdx(clips.length);
+        setT(totalDur + d);
+      });
+      setMsg("");
+    }
+  };
+
+  const handleAudioFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f || !clips.length) return;
+    const u = URL.createObjectURL(f);
+    const a = new Audio(u);
+    a.onloadedmetadata = () => {
+      const startPos = T > totalDur - 0.5 ? 0 : T;
+      const newId = nextIdRef.current++;
+      commitChange(() => {
+        setMusic((prev) => [
+          ...prev,
+          { id: newId, tr: newId, u, name: f.name, s: startPos, a: 0, b: Math.min(a.duration, totalDur - startPos), len: a.duration },
+        ]);
+        setSelectedItemId(newId);
+        setTab("Music");
+      });
+    };
+  };
+
+  const addTextOverlay = (presetText = "Your text") => {
+    if (!clips.length) return setMsg("Add a video first");
+    const startPos = T > totalDur - 0.5 ? 0 : T;
+    const newId = nextIdRef.current++;
+    commitChange(() => {
+      setTexts((prev) => [
+        ...prev,
+        { id: newId, tr: newId, t: presetText, s: startPos, a: 0, b: Math.min(3.5, Math.max(1, totalDur - startPos)), x: 50, y: 50, size: 28, f: "Sans", st: "Shadow", col: "#ffffff" },
+      ]);
+      setSelectedItemId(newId);
+      setTab("Text");
+    });
   };
 
   const splitAtPlayhead = () => {
-    const idx = project.segs.findIndex((s) => currentTime > s.start + 0.15 && currentTime < s.end - 0.15);
-    if (idx < 0) return setStatus("Move playhead inside clip");
-    pushHistory(project);
-    const target = project.segs[idx];
-    const next = [...project.segs];
-    next.splice(idx, 1, { ...target, end: currentTime }, { id: `seg_${Date.now()}`, start: currentTime, end: target.end, transition: "none" });
-    setProject({ ...project, segs: next });
+    const selMusic = music.find((m) => m.id === selectedItemId);
+    if (selMusic) {
+      const cut = selMusic.a + (T - selMusic.s);
+      if (cut < selMusic.a + 0.2 || cut > selMusic.b - 0.2) return setMsg("Move white line inside audio");
+      const newId = nextIdRef.current++;
+      return commitChange(() => {
+        setMusic((prev) =>
+          prev.flatMap((m) => (m.id === selMusic.id ? [{ ...m, b: cut }, { ...m, id: newId, s: T, a: cut }] : [m]))
+        );
+        setSelectedItemId(newId);
+      });
+    }
+    const selTxt = texts.find((x) => x.id === selectedItemId);
+    if (selTxt) {
+      const cut = selTxt.a + (T - selTxt.s);
+      if (cut < selTxt.a + 0.2 || cut > selTxt.b - 0.2) return setMsg("Move white line inside text");
+      const newId = nextIdRef.current++;
+      return commitChange(() => {
+        setTexts((prev) =>
+          prev.flatMap((x) => (x.id === selTxt.id ? [{ ...x, b: cut }, { ...x, id: newId, s: T, a: cut }] : [x]))
+        );
+        setSelectedItemId(newId);
+      });
+    }
+    if (!clips.length) return setMsg("Add a video first");
+    const i = clipIndexAt(T);
+    const c = clips[i];
+    const cut = c.a + (T - startOf(i)) * c.sp;
+    if (cut < c.a + 0.2 || cut > c.b - 0.2) return setMsg("Move white line inside clip");
+    commitChange(() => {
+      const nextClips = [...clips];
+      nextClips.splice(i, 1, { ...c, b: cut }, { ...c, id: nextIdRef.current++, a: cut });
+      setClips(nextClips);
+      setSelectedClipIdx(i + 1);
+    });
   };
 
-  const deleteSelectedClip = () => {
-    if (!selectedSegId || project.segs.length < 2) return setStatus("Select a split clip");
-    pushHistory(project);
-    setProject({ ...project, segs: project.segs.filter((s) => s.id !== selectedSegId) });
-    setSelectedSegId(null);
-  };
-
-  const removeSilences = async () => {
-    if (!videoFile) return setStatus("Upload a video first");
-    setStatus("Cutting pauses...");
-    try {
-      const ac = new AudioContext();
-      const buf = await ac.decodeAudioData(await videoFile.arrayBuffer());
-      const data = buf.getChannelData(0);
-      const step = Math.round(buf.sampleRate * 0.05);
-      const rms: Array<number> = [];
-      await ac.close();
-      for (let i = 0; i < data.length; i += step) {
-        let sum = 0;
-        let j = i;
-        for (; j < i + step && j < data.length; j++) sum += data[j] * data[j];
-        rms.push(Math.sqrt(sum / (j - i)));
-      }
-      const peak = rms.reduce((m, v) => Math.max(m, v), 0);
-      const thresh = Math.max(0.008, peak * 0.08);
-      const gaps: Array<[number, number]> = [];
-      let st: number | null = null;
-      [...rms, 1].forEach((val, idx) => {
-        if (val < thresh) {
-          if (st === null) st = idx;
-        } else if (st !== null) {
-          if ((idx - st) * 0.05 > 0.6) gaps.push([st * 0.05 + 0.12, idx * 0.05 - 0.12]);
-          st = null;
+  const deleteSelected = () => {
+    if (music.some((m) => m.id === selectedItemId)) {
+      return commitChange(() => {
+        setMusic((prev) => prev.filter((m) => m.id !== selectedItemId));
+        setSelectedItemId(0);
+      });
+    }
+    if (texts.some((x) => x.id === selectedItemId)) {
+      return commitChange(() => {
+        setTexts((prev) => prev.filter((x) => x.id !== selectedItemId));
+        setSelectedItemId(0);
+      });
+    }
+    if (clips[selectedClipIdx]) {
+      commitChange(() => {
+        const nextClips = clips.filter((_, idx) => idx !== selectedClipIdx);
+        setClips(nextClips);
+        setSelectedClipIdx(0);
+        if (!nextClips.length) {
+          setMusic([]);
+          setTexts([]);
         }
       });
-      if (!gaps.length) return setStatus("No pauses found");
-      pushHistory(project);
-      let segs = [...project.segs];
-      gaps.forEach(([a, b]) => {
-        segs = segs.flatMap((s) =>
-          b <= s.start || a >= s.end
-            ? [s]
-            : [{ ...s, end: a }, { id: `seg_${Date.now()}_${Math.random()}`, start: b, end: s.end, transition: "none" as TransitionType }].filter((x) => x.end - x.start > 0.08)
-        );
-      });
-      setProject({ ...project, segs });
-      setStatus(`Cut ${gaps.length} pauses`);
-    } catch {
-      setStatus("Could not scan audio");
     }
   };
-
-  const runAiEdit = async (customPrompt?: string) => {
+  const runAiCommand = async (customPrompt?: string) => {
     const q = (customPrompt || aiPrompt).trim();
-    if (!q || !duration) return setStatus("Upload video & type edit");
-        setAiLoading(true);
-    setStatus("AI editing...");
+    if (!q || !clips.length) return setMsg("Add a video & enter prompt");
+    setAiBusy(true);
+    setMsg("AI editing…");
     try {
-      const frames = thumbs.map((dataUrl, i) => ({
-        time: ((i + 0.5) * duration) / Math.max(1, thumbs.length),
+      const primaryClip = clips[0];
+      const frames = (thumbsCacheRef.current[primaryClip.u] || []).slice(0, 14).map((dataUrl, i, arr) => ({
+        time: ((i + 0.5) * totalDur) / Math.max(1, arr.length),
         dataUrl,
       }));
-      const overlayAssets = memeLib.filter((m) => m.kind === "video").map((m) => ({ id: m.id, name: m.name }));
-      const audioBase64 = videoFile ? await extractCompressedWavBase64(videoFile, 120) : null;
+      const audioBase64 = primaryClip.file ? await extractCompressedWavBase64(primaryClip.file, 90) : null;
+
       const res = await fetch("/api/ai-edit", {
         method: "POST",
         headers: await getAuthHeaders(),
-        body: JSON.stringify({ mode: "video", prompt: q, duration, state: project, frames, overlayAssets, referenceFrames: refFrames, audioBase64 }),
+        body: JSON.stringify({ mode: "video", prompt: q, duration: totalDur, frames, audioBase64 }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "AI failed");
+      if (!res.ok) throw new Error(data.error || "AI error");
       applyServerBilling(data.billing);
       setUsage(getUserUsage());
-      pushHistory(project);
-      const nextCaps = Array.isArray(data.captions) && data.captions.length
-        ? data.captions.map((c: any, idx: number) => ({
-            id: `ai_${Date.now()}_${idx}`,
-            text: String(c.text || ""),
-            start: Number(c.start || 0),
-            end: Number(c.end || Math.min(duration, 4)),
-            x: 0.5,
-            y: 0.8,
-            scale: 1,
-            rotation: 0,
-            font: "impact" as FontStyle,
-            color: c.color || "#ffe27a",
-            bgColor: "#000000",
-            anim: "pop" as const,
-          }))
-        : project.captions;
-            const nextSfx = Array.isArray(data.customSfx)
-        ? data.customSfx.map((s: any, idx: number) => ({
-            id: `csfx_${Date.now()}_${idx}`,
-            start: Number(s.start || 0),
-            wave: s.wave || "sawtooth",
-            freqStart: Number(s.freqStart || 400),
-            freqEnd: Number(s.freqEnd || 80),
-            duration: Number(s.duration || 0.4),
-            noiseAmount: Number(s.noiseAmount || 0.5),
-          }))
-        : project.customSfx || [];
-      const nextShapes = Array.isArray(data.shapes)
-        ? data.shapes.map((sh: any, idx: number) => ({
-            id: `sh_${Date.now()}_${idx}`,
-            kind: sh.kind || "curve",
-            start: Number(sh.start || 0),
-            end: Number(sh.end || Math.min(duration, 4)),
-            x1: Number(sh.x1 ?? 0.5),
-            y1: Number(sh.y1 ?? 0.7),
-            x2: Number(sh.x2 ?? 0.75),
-            y2: Number(sh.y2 ?? 0.25),
-            color: sh.color || "#ffb300",
-            glow: sh.glow !== false,
-          }))
-        : project.shapes || [];
-      const nextOverlays = Array.isArray(data.overlays) && data.overlays.length
-        ? [
-            ...project.overlays,
-            ...data.overlays.map((ov: any, idx: number) => ({
-              id: `aiov_${Date.now()}_${idx}`,
-              assetId: String(ov.assetId || overlayAssets[0]?.id || ""),
-              start: Number(ov.start || 0),
-              end: Number(ov.end || Math.min(duration, 4)),
-              x: Number(ov.x ?? 0.5),
-              y: Number(ov.y ?? 0.5),
-              scale: Number(ov.scale ?? 1.5),
-              rotation: 0,
-              mode: "visual" as const,
-              chromaKey: Boolean(ov.chromaKey),
-            })),
-          ]
-        : project.overlays;
-            const nextSegs =
-        Array.isArray(data.segments) && data.segments.length > 0
-          ? data.segments
-              .map((s: any, idx: number) => ({
-                id: `aiseg_${Date.now()}_${idx}`,
-                start: Math.max(0, Math.min(duration - 0.1, Number(s.start || 0))),
-                end: Math.max(0.1, Math.min(duration, Number(s.end || duration))),
-                transition: (s.transition || "none") as TransitionType,
-                speed: Number(s.speed || 1),
-              }))
-              .filter((s: any) => s.end - s.start > 0.15)
-          : project.segs;
-      setProject({
-        ...project,
-        segs: nextSegs,
-        look: { ...project.look, ...(data.look || {}), enhanceVoice: data.enhanceVoice ?? project.look.enhanceVoice },
-        captions: nextCaps,
-        customSfx: nextSfx,
-        shapes: nextShapes,
-        overlays: nextOverlays,
+
+      commitChange(() => {
+        if (data.look?.brightness) setBright(data.look.brightness);
+        if (data.look?.contrast) setContrast(data.look.contrast);
+        if (data.look?.shape && data.look.shape !== "original") {
+          setRatio(data.look.shape.replace(":", "/"));
+        }
+        if (Array.isArray(data.captions) && data.captions.length) {
+          const aiTexts: Array<TextClip> = data.captions.map((c: any) => {
+            const nid = nextIdRef.current++;
+            const st = Number(c.start || 0);
+            const en = Math.max(st + 0.8, Number(c.end || st + 2.5));
+            return {
+              id: nid,
+              tr: nid,
+              t: String(c.text || ""),
+              s: st,
+              a: 0,
+              b: en - st,
+              x: Math.round((c.x ?? 0.5) * 100),
+              y: Math.round((c.y ?? 0.82) * 100),
+              size: 28,
+              f: "Bold",
+              st: "Outline",
+              col: c.color || "#ffd166",
+            };
+          });
+          setTexts((prev) => [...prev, ...aiTexts]);
+        }
       });
-      if (data.removeSilences) await removeSilences();
-      setStatus(data.note || "Done");
-    } catch (e: any) {
-      setStatus(e.message || "AI error");
+      setMsg(data.note || "AI edit applied");
+    } catch (err: any) {
+      setMsg(err.message || "AI error");
     } finally {
-      setAiLoading(false);
+      setAiBusy(false);
     }
   };
-    const syncVideoToBeats = async () => {
-    const source: File | string | null = project.music[0]?.url || videoFile;
-    if (!source || !duration) return setStatus("Upload a video or music first");
-    setStatus("Detecting music beats...");
-    const allBeats = await detectBeatTimestamps(source, duration);
-    // Pick strong major beats spaced at least 1.2s apart for clean visual cuts
-    const majorBeats: Array<number> = [];
-    for (const b of allBeats) {
-      if (b > 0.6 && b < duration - 0.6 && (!majorBeats.length || b - majorBeats[majorBeats.length - 1] >= 1.2)) {
-        majorBeats.push(b);
-      }
-    }
-    if (!majorBeats.length) return setStatus("No strong beats detected");
 
-    pushHistory(project);
-    const points = [0, ...majorBeats, duration];
-    const beatSegs = points.slice(0, -1).map((st, idx) => ({
-      id: `bseg_${Date.now()}_${idx}`,
-      start: st,
-      end: points[idx + 1],
-      transition: (idx === 0 ? "none" : idx % 2 === 1 ? "zoom" : "fade") as TransitionType,
-    }));
-
-    setProject({ ...project, segs: beatSegs });
-    setStatus(`Beat Synced! ${majorBeats.length} cuts snapped to beats`);
-  };
-    const autoSplitScenes = async () => {
-    if (!videoFile || !duration) return setStatus("Upload a video first");
-    setStatus("Scanning scenes...");
-    const cuts = await detectSceneCuts(videoFile, duration);
-    if (!cuts.length) return setStatus("Single continuous scene detected");
-
-    pushHistory(project);
-    const points = [0, ...cuts, duration];
-    const sceneSegs = points.slice(0, -1).map((st, idx) => ({
-      id: `scn_${Date.now()}_${idx}`,
-      start: st,
-      end: points[idx + 1],
-      transition: (idx === 0 ? "none" : "fade") as TransitionType,
-    }));
-
-    setProject({ ...project, segs: sceneSegs });
-    setStatus(`Split into ${sceneSegs.length} scenes!`);
-  };
-      const trackAndApply = async (mode: "blur" | "crosshair" | "spotlight") => {
-    if (!videoFile || !duration) return setStatus("Upload a video first");
-    setStatus("Tracking subject path...");
-        const tr = await trackSubjectInVideo(videoFile, currentTime, duration - currentTime, 0.5, 0.45);
-    pushHistory(project);
-
-    if (mode === "blur" || mode === "spotlight") {
-      setProject({
-        ...project,
-        masks: [
-          ...(project.masks || []),
-          {
-            id: `trmk_${Date.now()}`,
-            kind: mode,
-            start: tr.start,
-            end: tr.end,
-            x: tr.x1,
-            y: tr.y1,
-            endX: tr.x2,
-            endY: tr.y2,
-            w: mode === "spotlight" ? 0.42 : tr.w,
-            h: mode === "spotlight" ? 0.42 : tr.h,
-            path: tr.path,
-          },
-        ],
-      });
-      setStatus(mode === "spotlight" ? "Spotlight tracked!" : "Subject tracked & blurred!");
-    } else {
-      setProject({
-        ...project,
-        shapes: [
-          ...(project.shapes || []),
-          { id: `trsh_${Date.now()}`, kind: "crosshair", start: tr.start, end: tr.end, x1: tr.x1, y1: tr.y1, x2: tr.x2, y2: tr.y2, color: "#ffb300", glow: true },
-        ],
-      });
-      setStatus("Target tracked across motion!");
-    }
-  };
-    const applyKeyframeMotion = (preset: "fly-up" | "zoom-in" | "slide-right") => {
-    if (!selectedLayer) return setStatus("Tap a text or sticker on screen first");
-    pushHistory(project);
-    const updateMotion = (item: any) => {
-      if (preset === "fly-up") return { ...item, y: 0.85, endY: 0.45 };
-      if (preset === "zoom-in") return { ...item, scale: 0.8, endScale: 1.35 };
-      return { ...item, x: 0.2, endX: 0.8 };
-    };
-    setProject({
-      ...project,
-      captions: selectedLayer.type === "caption" ? project.captions.map((c) => (c.id === selectedLayer.id ? updateMotion(c) : c)) : project.captions,
-      overlays: selectedLayer.type === "overlay" ? project.overlays.map((o) => (o.id === selectedLayer.id ? updateMotion(o) : o)) : project.overlays,
+  const runAutoScenes = async () => {
+    const c = clips[selectedClipIdx];
+    if (!c?.file) return setMsg("Select a video clip first");
+    setMsg("Detecting scenes…");
+    const cuts = await detectSceneCuts(c.file, c.d);
+    if (!cuts.length) return setMsg("No scene cuts found");
+    commitChange(() => {
+      const pts = [c.a, ...cuts.filter((x) => x > c.a + 0.3 && x < c.b - 0.3), c.b];
+      const splitClips = pts.slice(0, -1).map((st, idx) => ({
+        ...c,
+        id: nextIdRef.current++,
+        a: st,
+        b: pts[idx + 1],
+      }));
+      const next = [...clips];
+      next.splice(selectedClipIdx, 1, ...splitClips);
+      setClips(next);
     });
-    setStatus(`Applied ${preset} keyframe motion!`);
+    setMsg(`Split into ${cuts.length + 1} scenes`);
   };
 
-  const handleSaveExport = async () => {
-    const c = canvasRef.current;
-    const v = videoRef.current;
-    if (!c || !v || !duration || exporting) return setStatus("Upload a video first");
+  const runBeatSync = async () => {
+    const src: File | string | undefined = music[0]?.u || clips[0]?.file;
+    if (!src || !clips.length) return setMsg("Add video or music first");
+    setMsg("Syncing to beats…");
+    const beats = await detectBeatTimestamps(src, totalDur);
+    const major = beats.filter((b, i) => b > 0.6 && b < totalDur - 0.6 && (i === 0 || b - beats[i - 1] >= 1.1));
+    if (!major.length) return setMsg("No strong beats found");
+    commitChange(() => {
+      setClips((prev) => prev.map((c, idx) => ({ ...c, sp: idx % 2 === 1 ? 1.25 : 1 })));
+    });
+    setMsg(`Beat synced (${major.length} beats)`);
+  };
+
+  const handleExport = async () => {
+    const v = vidRef.current;
+    if (!v || !clips.length || exporting) return setMsg("Add a video first");
     if (!usage.canExport) {
       window.location.href = "/pricing";
       return;
     }
-    initAudio();
     stopPlayback();
     setExporting(true);
     setExportUrl(null);
-    setStatus("Saving video...");
-        v.currentTime = project.segs[0]?.start || 0;
-    await new Promise<void>((r) => {
-      v.addEventListener("seeked", () => r(), { once: true });
-      setTimeout(r, 400);
-    });
+    setMsg("Exporting video…");
+
+    const canvas = document.createElement("canvas");
+    canvas.width = ratio === "16/9" ? 1280 : 720;
+    canvas.height = ratio === "1/1" ? 720 : ratio === "16/9" ? 720 : 1280;
+    const ctx = canvas.getContext("2d");
 
     const mime = ["video/mp4", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
-    const stream = new MediaStream([
-      ...c.captureStream(30).getTracks(),
-      ...(destRef.current ? destRef.current.stream.getTracks() : []),
-    ]);
+    const stream = canvas.captureStream(30);
     const chunks: Array<BlobPart> = [];
     const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 7_500_000 });
-    recorderRef.current = rec;
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = () => {
-      recorderRef.current = null;
       setExportUrl(URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })));
       setExporting(false);
       recordVideoExport();
       setUsage(getUserUsage());
-      setStatus("Ready to download");
+      setMsg("Export ready!");
     };
-    rec.start();
-    await v.play();
-    setIsPlaying(true);
-  };
-  return (
-    <div style={{ width: "100%", maxWidth: 460, minHeight: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", background: "#131313", color: "#fff", fontFamily: "Inter, system-ui, sans-serif", overflowY: "auto", paddingBottom: 24 }}>
-      <style>{`
-        @keyframes up { from { transform: translateY(32px); opacity: 0; } }
-        .en-panel { animation: up .22s ease-out; }
-      `}</style>
 
-      {/* Top Bar: Cancel | Quality ▾ | Save */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 18px" }}>
-        <Link href="/dashboard" style={{ textDecoration: "none", color: "#fff", fontSize: 13, minHeight: 40, display: "inline-flex", alignItems: "center", background: "#2b2b2b", borderRadius: 22, padding: "0 16px", fontWeight: 600 }}>
-          Cancel
-        </Link>
-        <button
-          onClick={() => setQualityIdx((q) => (q + 1) % QUALITIES.length)}
-          style={{ minHeight: 40, border: 0, background: "none", color: "#ddd", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
-        >
-          {QUALITIES[qualityIdx]} ▾
-        </button>
-        <button
-          onClick={handleSaveExport}
-          disabled={exporting}
-          style={{ border: 0, minHeight: 40, background: "#ffb300", color: "#000", fontWeight: 700, fontSize: 13, borderRadius: 22, padding: "0 22px", cursor: "pointer" }}
-        >
-          {exporting ? "Saving..." : "Save"}
+    rec.start();
+    let idx = 0;
+    v.src = clips[0].u;
+    v.currentTime = clips[0].a;
+    await v.play();
+
+    const drawExport = () => {
+      if (!rec || rec.state === "inactive") return;
+      const c = clips[idx];
+      if (!c) {
+        rec.stop();
+        return;
+      }
+      const curTime = startOf(idx) + Math.max(0, v.currentTime - c.a) / c.sp;
+      if (ctx && v.videoWidth) {
+        ctx.fillStyle = "#0b0c0e";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.filter = `brightness(${bright}%) contrast(${contrast}%) ${filter}`;
+        const scale = Math.min(canvas.width / v.videoWidth, canvas.height / v.videoHeight);
+        const dw = v.videoWidth * scale;
+        const dh = v.videoHeight * scale;
+        ctx.drawImage(v, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        ctx.filter = "none";
+
+        texts.forEach((tx) => {
+          if (curTime >= tx.s && curTime <= tx.s + clipLen(tx)) {
+            ctx.font = `700 ${Math.round(tx.size * 1.6)}px ${FONTS[tx.f]}`;
+            ctx.fillStyle = tx.col;
+            ctx.textAlign = "center";
+            ctx.fillText(tx.t, (tx.x / 100) * canvas.width, (tx.y / 100) * canvas.height);
+          }
+        });
+      }
+      if (v.currentTime >= c.b - 0.05 || v.ended) {
+        idx++;
+        if (idx >= clips.length) {
+          v.pause();
+          rec.stop();
+          return;
+        }
+        v.src = clips[idx].u;
+        v.currentTime = clips[idx].a;
+        v.play().catch(() => rec.stop());
+      }
+      requestAnimationFrame(drawExport);
+    };
+    requestAnimationFrame(drawExport);
+  };
+  const activeText = texts.find((x) => x.id === selectedItemId);
+  const activeAmberUrl = clips.length ? thumbsCacheRef.current[clips[clipIndexAt(T)]?.u]?.[0] : undefined;
+
+  return (
+    <div style={{ maxWidth: 460, minHeight: "100dvh", margin: "0 auto", display: "flex", flexDirection: "column", color: "#ececee", fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 14px", color: "#9a9ca5" }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <Link href="/dashboard" className="en-btn" style={{ padding: "4px 10px", minHeight: 32 }}>←</Link>
+          <button onClick={undo} disabled={!past.length} className="en-btn" style={{ padding: "4px 10px", minHeight: 32 }}>↶ Undo</button>
+          <button onClick={redo} disabled={!future.length} className="en-btn" style={{ padding: "4px 10px", minHeight: 32 }}>↷</button>
+        </div>
+        <span style={{ fontSize: 11, color: "#aab0ff" }}>{msg}</span>
+        <button onClick={handleExport} disabled={exporting} className="en-btn en-btn-primary" style={{ minHeight: 32, padding: "4px 14px" }}>
+          {exporting ? "…" : "Export"}
         </button>
       </div>
 
-      {/* Video Screen Stage */}
-      <div style={{ height: "44vh", minHeight: 300, margin: "0 16px", background: "#1a1a1a", borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>
-        {duration > 0 ? (
-          <PreviewStage
-            videoRef={videoRef}
-            overlayElsRef={overlayElsRef}
-            canvasRef={canvasRef}
-            project={project}
-            duration={duration}
-            watermark={usage.limits.watermark}
-            maxRes={usage.limits.maxRes}
-            selectedLayer={selectedLayer}
-            onSelectLayer={setSelectedLayer}
-            onMoveLayer={(type, id, x, y) => {
-              setProject((p) => ({
-                ...p,
-                captions: type === "caption" ? p.captions.map((c) => (c.id === id ? { ...c, x, y } : c)) : p.captions,
-                overlays: type === "overlay" ? p.overlays.map((o) => (o.id === id ? { ...o, x, y } : o)) : p.overlays,
-              }));
+      <div
+        style={{
+          position: "relative",
+          isolation: "isolate",
+          margin: "0 8px",
+          borderRadius: 20,
+          height: "46vh",
+          minHeight: 280,
+          display: "grid",
+          placeItems: "center",
+          overflow: "hidden",
+          background: "#07070c",
+        }}
+      >
+        {activeAmberUrl && (
+          <div
+            style={{
+              position: "absolute",
+              inset: "8px 20px",
+              background: `url(${activeAmberUrl}) center/cover`,
+              filter: "blur(36px) saturate(1.6)",
+              opacity: 0.45,
+              zIndex: -1,
             }}
-            onTimeUpdate={setCurrentTime}
-            onStopPlayback={stopPlayback}
           />
-        ) : (
-          <label style={{ background: "#2b2b2b", padding: "14px 22px", borderRadius: 24, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <Upload size={16} color="#ffb300" /> + Select video
-            <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
-          </label>
         )}
+        <div
+          ref={frameRef}
+          style={{
+            position: "relative",
+            height: "100%",
+            width: ratio === "auto" ? "100%" : "auto",
+            aspectRatio: ratio,
+            display: "grid",
+            placeItems: "center",
+            overflow: "hidden",
+          }}
+        >
+          <video
+            ref={vidRef}
+            muted={muted}
+            playsInline
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              borderRadius: 8,
+              filter: `brightness(${bright}%) contrast(${contrast}%) ${filter}`,
+            }}
+          />
+
+          {texts.map((c) => {
+            const visible = T >= c.s && T <= c.s + clipLen(c);
+            if (!visible) return null;
+            const isSel = c.id === selectedItemId;
+            return (
+              <div
+                key={c.id}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  stopPlayback();
+                  setSelectedItemId(c.id);
+                  setTab("Text");
+                  const rect = frameRef.current?.getBoundingClientRect();
+                  if (!rect) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  e.currentTarget.onpointermove = (ev) => {
+                    const nx = Math.min(100, Math.max(0, ((ev.clientX - rect.left) / rect.width) * 100));
+                    const ny = Math.min(100, Math.max(0, ((ev.clientY - rect.top) / rect.height) * 100));
+                    setTexts((prev) => prev.map((item) => (item.id === c.id ? { ...item, x: nx, y: ny } : item)));
+                  };
+                  e.currentTarget.onpointerup = () => {
+                    e.currentTarget.onpointermove = null;
+                  };
+                }}
+                style={{
+                  position: "absolute",
+                  left: `${c.x}%`,
+                  top: `${c.y}%`,
+                  transform: "translate(-50%, -50%)",
+                  fontSize: `${c.size}px`,
+                  fontFamily: FONTS[c.f],
+                  color: c.col,
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  padding: 6,
+                  borderRadius: 8,
+                  border: isSel ? "1px dashed #fff" : "none",
+                  touchAction: "none",
+                  cursor: "move",
+                  ...STYLES[c.st],
+                }}
+              >
+                {c.t}
+              </div>
+            );
+          })}
+        </div>
 
         {exportUrl && (
-          <a href={exportUrl} download={`editnova_${Date.now()}.webm`} style={{ position: "absolute", bottom: 12, background: "#ffb300", color: "#000", textDecoration: "none", padding: "10px 20px", borderRadius: 22, fontWeight: 700, fontSize: 13 }}>
-            Download video
+          <a href={exportUrl} download={`editnova_${Date.now()}.webm`} className="en-btn en-btn-pill" style={{ position: "absolute", bottom: 12, zIndex: 10 }}>
+            Download Video
           </a>
         )}
       </div>
-
-      {/* Transport Row: 00:00 / 00:00 | ▶ | ↶ ↷ */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 20px", fontSize: 13, color: "#ddd" }}>
-        <span>{fmt(currentTime)} / {fmt(duration)}</span>
-        <button onClick={togglePlay} aria-label="Play" style={{ border: 0, background: "none", color: "#fff", minHeight: 44, cursor: "pointer" }}>
-          {isPlaying ? <Pause size={22} /> : <Play size={22} />}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 14px", color: "#9a9ca5", fontVariantNumeric: "tabular-nums" }}>
+        <span>{T.toFixed(1)} / {totalDur.toFixed(1)}s</span>
+        <button onClick={togglePlay} className="en-btn en-btn-pill" style={{ minHeight: 32, padding: "4px 18px" }}>
+          {isPlaying ? "❚❚ Pause" : "▶ Play"}
         </button>
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <label style={{ cursor: "pointer", padding: 6 }} title="Change video">
-            <Upload size={17} color="#aaa" />
-            <input type="file" accept="video/*" onChange={handleVideoUpload} style={{ display: "none" }} />
-          </label>
-          <button onClick={undo} disabled={!past.length} style={{ border: 0, background: "none", color: past.length ? "#fff" : "#555", minHeight: 44, cursor: "pointer" }}>
-            <Undo2 size={20} />
-          </button>
-          <button onClick={redo} disabled={!future.length} style={{ border: 0, background: "none", color: future.length ? "#fff" : "#555", minHeight: 44, cursor: "pointer" }}>
-            <Redo2 size={20} />
-          </button>
+        <div style={{ display: "flex", gap: 4 }}>
+          <button onClick={() => setZoom((z) => Math.max(12, z / 1.4))} className="en-btn" style={{ minHeight: 30, padding: "2px 10px" }}>−</button>
+          <button onClick={() => setZoom((z) => Math.min(120, z * 1.4))} className="en-btn" style={{ minHeight: 30, padding: "2px 10px" }}>+</button>
         </div>
       </div>
-      {/* 270px Bottom Drawer */}
-      <div style={{ background: "#1d1d1d", borderRadius: "18px 18px 0 0", display: "flex", flexDirection: "column", gap: 14, paddingTop: 14, marginTop: 6 }}>
-        {status && <div style={{ textAlign: "center", fontSize: 11, color: "#ffb300", marginBottom: 2 }}>{status}</div>}
 
-        {tab === "Trim" && (
-          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 12px" }}>
-            <MultiTrackTimeline
-              project={project}
-              duration={duration}
-              currentTime={currentTime}
-              thumbs={thumbs}
-              memeLib={memeLib}
-              selectedSegId={selectedSegId}
-              onSelectSeg={setSelectedSegId}
-              onCycleTransition={(segId) => {
-                pushHistory(project);
-                setProject({
-                  ...project,
-                  segs: project.segs.map((s) =>
-                    s.id === segId ? { ...s, transition: TRANSITIONS[(TRANSITIONS.indexOf(s.transition) + 1) % TRANSITIONS.length] } : s
-                  ),
+      <div style={{ position: "relative", background: "#141724", borderRadius: "18px 18px 0 0", boxShadow: "inset 0 1px rgba(255,255,255,0.09), 0 -12px 28px rgba(0,0,0,0.4)" }}>
+        <label
+          style={{
+            position: "absolute",
+            top: 4,
+            left: "50%",
+            transform: "translateX(-50%)",
+            width: 34,
+            height: 34,
+            borderRadius: "50%",
+            background: "linear-gradient(160deg, #8b93ff, #4b55e8)",
+            boxShadow: "0 6px 18px rgba(91,101,240,0.55)",
+            color: "#fff",
+            fontSize: 22,
+            display: "grid",
+            placeItems: "center",
+            cursor: "pointer",
+            zIndex: 4,
+          }}
+        >
+          +
+          <input type="file" accept="video/*" multiple onChange={handleVideoFiles} style={{ display: "none" }} />
+        </label>
+
+        <div style={{ position: "absolute", left: "50%", top: 38, bottom: 0, width: 2, background: "#fff", boxShadow: "0 0 8px rgba(255,255,255,0.6)", pointerEvents: "none", zIndex: 3 }} />
+
+        <div
+          ref={tlRef}
+          onScroll={(e) => {
+            if (isPlaying) return;
+            const newT = Math.min(totalDur, Math.max(0, e.currentTarget.scrollLeft / zoom));
+            setT(newT);
+          }}
+          style={{ overflowX: "auto", scrollbarWidth: "none", padding: "42px 0 8px", maxHeight: 170, overflowY: "auto" }}
+        >
+          <div style={{ width: "max-content", minWidth: "100%", padding: "0 50%" }}>
+            <div style={{ display: "flex", height: 50, gap: 2 }}>
+              {clips.map((c, idx) => {
+                const w = Math.max(24, clipLen(c) * zoom);
+                const th = thumbsCacheRef.current[c.u] || [];
+                const isSel = idx === selectedClipIdx && !selectedItemId;
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => { setSelectedClipIdx(idx); setSelectedItemId(0); setTab("Edit"); }}
+                    style={{
+                      position: "relative",
+                      flex: "none",
+                      width: w,
+                      height: 50,
+                      display: "flex",
+                      overflow: "hidden",
+                      borderRadius: 8,
+                      border: isSel ? "2px solid #fff" : "1px solid rgba(255,255,255,0.12)",
+                      background: "#2b2850",
+                    }}
+                  >
+                    {th.map((src, ti) => (
+                      <img key={ti} src={src} alt="" style={{ width: 38, height: "100%", objectFit: "cover", flex: "none", pointerEvents: "none" }} />
+                    ))}
+                    {c.sp !== 1 && (
+                      <span style={{ position: "absolute", right: 6, bottom: 3, background: "rgba(0,0,0,0.75)", borderRadius: 4, padding: "0 4px", fontSize: 10 }}>
+                        {c.sp}×
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {texts.map((tx) => (
+              <div key={tx.id} style={{ position: "relative", height: 28, marginTop: 4 }}>
+                <div
+                  onClick={() => { setSelectedItemId(tx.id); setTab("Text"); }}
+                  style={{
+                    position: "absolute",
+                    left: tx.s * zoom,
+                    width: Math.max(28, clipLen(tx) * zoom),
+                    height: 28,
+                    background: "#1f6f8b",
+                    borderRadius: 8,
+                    padding: "4px 12px",
+                    fontSize: 11,
+                    overflow: "hidden",
+                    whiteSpace: "nowrap",
+                    border: tx.id === selectedItemId ? "2px solid #fff" : "none",
+                  }}
+                >
+                  T {tx.t}
+                </div>
+              </div>
+            ))}
+
+            {music.map((m) => (
+              <div key={m.id} style={{ position: "relative", height: 28, marginTop: 4 }}>
+                <div
+                  onClick={() => { setSelectedItemId(m.id); setTab("Music"); }}
+                  style={{
+                    position: "absolute",
+                    left: m.s * zoom,
+                    width: Math.max(28, clipLen(m) * zoom),
+                    height: 28,
+                    background: "#3b3468",
+                    borderRadius: 8,
+                    padding: "4px 12px",
+                    fontSize: 11,
+                    overflow: "hidden",
+                    whiteSpace: "nowrap",
+                    border: m.id === selectedItemId ? "2px solid #fff" : "none",
+                  }}
+                >
+                  ♪ {m.name}
+                </div>
+              </div>
+            ))}
+
+            <div style={{ display: "flex", gap: 14, marginTop: 6 }}>
+              <button onClick={() => addTextOverlay()} style={{ color: "#8b93ff", fontSize: 12, fontWeight: 600, background: "none", border: 0, cursor: "pointer" }}>
+                + Text
+              </button>
+              <label style={{ color: "#8b93ff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                + Music
+                <input type="file" accept="audio/*" onChange={handleAudioFile} style={{ display: "none" }} />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={{ background: "#141724", padding: "8px 10px", display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+        {tab === "Edit" && (
+          <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+            <button onClick={splitAtPlayhead} className="en-btn">Split</button>
+            <button onClick={deleteSelected} className="en-btn">Delete</button>
+            <button
+              onClick={() => {
+                const c = clips[selectedClipIdx];
+                if (!c) return setMsg("Select a clip first");
+                const cycle: Record<number, number> = { 0.5: 1, 1: 1.5, 1.5: 2, 2: 0.5 };
+                commitChange(() => {
+                  setClips((prev) => prev.map((item, i) => (i === selectedClipIdx ? { ...item, sp: cycle[item.sp] || 1 } : item)));
                 });
               }}
-              onScrub={(t) => {
-                if (videoRef.current) videoRef.current.currentTime = t;
-                setCurrentTime(t);
-              }}
-              onUpdateClipTime={(kind, id, newStart, newEnd) => {
-                setProject((p) => ({
-                  ...p,
-                  captions: kind === "caption" ? p.captions.map((c) => (c.id === id ? { ...c, start: newStart, end: newEnd } : c)) : p.captions,
-                  overlays: kind === "overlay" ? p.overlays.map((o) => (o.id === id ? { ...o, start: newStart, end: newEnd } : o)) : p.overlays,
-                  music: kind === "music" ? p.music.map((m) => (m.id === id ? { ...m, start: newStart, end: newEnd } : m)) : p.music,
-                }));
-              }}
-              onTapAddTrack={(kind) => setTab(kind === "caption" ? "Text" : "Music")}
-            />
-                        <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-              <button onClick={splitAtPlayhead} style={tileBtn}>Split</button>
-              <button onClick={removeSilences} style={tileBtn}>Cut pauses</button>
-              <button onClick={deleteSelectedClip} style={tileBtn}>Delete</button>
-              <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "#ffb300" }}>
-                + Add Clip
-                <input
-                  type="file"
-                  accept="video/*"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (!f || !duration) return;
-                    const id = `vidov_${Date.now()}`;
-                    const url = URL.createObjectURL(f);
-                    const el = document.createElement("video");
-                    el.src = url;
-                    el.preload = "auto";
-                    el.playsInline = true;
-                    overlayElsRef.current[id] = el;
-                    setMemeLib((prev) => [...prev, { id, name: f.name.replace(/\.\w+$/, ""), kind: "video", url }]);
-                    pushHistory(project);
-                    setProject({
-                      ...project,
-                      overlays: [
-                        ...project.overlays,
-                        { id: `ov_${Date.now()}`, assetId: id, start: currentTime, end: Math.min(duration, currentTime + 4), x: 0.5, y: 0.5, scale: 1.5, rotation: 0, mode: "visual", chromaKey: false },
-                      ],
-                    });
-                    setStatus("Clip added! Drag on screen or timeline");
-                  }}
-                  style={{ display: "none" }}
-                />
-              </label>
-                    <button onClick={autoSplitScenes} style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}>
-              Auto Scenes
-            </button>       
-            </div>
+              className="en-btn"
+            >
+              Speed {clips[selectedClipIdx]?.sp || 1}×
+            </button>
+            <button onClick={() => setMuted((m) => !m)} className="en-btn">{muted ? "Unmute" : "Mute"}</button>
+            <button onClick={runAutoScenes} className="en-btn en-btn-primary">Auto Scenes</button>
           </div>
         )}
 
         {tab === "Music" && (
-          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
-            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-              <button onClick={() => setProject({ ...project, look: { ...project.look, voiceVol: project.look.voiceVol > 0 ? 0 : 1 } })} style={tileBtn}>
-                {project.look.voiceVol > 0 ? "Mute orig." : "Unmute orig."}
-              </button>
-              <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
-                + Add music
-                <input
-                  type="file"
-                  accept="audio/*"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (!f || !duration) return;
-                    pushHistory(project);
-                    setProject({ ...project, music: [...project.music, { id: `m_${Date.now()}`, name: f.name, url: URL.createObjectURL(f), start: 0, end: duration }] });
-                    setStatus("Music added");
-                  }}
-                  style={{ display: "none" }}
-                />
-              </label>
-              <button
-                onClick={() => {
-                  if (!duration) return;
-                  pushHistory(project);
-                  setProject({
-                    ...project,
-                    overlays: [...project.overlays, { id: `ov_${Date.now()}`, assetId: selectedMemeId, start: currentTime, end: Math.min(duration, currentTime + 1.5), x: 0.5, y: 0.5, scale: 1, rotation: 0, mode: "audio-only", chromaKey: false }],
-                  });
-                  setStatus("SFX added");
-                }}
-                style={tileBtn}
-              >
-                + Add SFX
-              </button>
-              <button onClick={() => setProject({ ...project, look: { ...project.look, enhanceVoice: !project.look.enhanceVoice } })} style={tileBtn}>
-                {project.look.enhanceVoice ? "Mic ON" : "Clean mic"}
-              </button>
-                            <button onClick={syncVideoToBeats} style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}>
-                Beat Sync
-              </button>
-            </div>
-            <select value={selectedMemeId} onChange={(e) => setSelectedMemeId(e.target.value)} style={pillInput}>
-              {memeLib.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
+          <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+            <label className="en-btn">
+              Add music
+              <input type="file" accept="audio/*" onChange={handleAudioFile} style={{ display: "none" }} />
+            </label>
+            <button onClick={splitAtPlayhead} className="en-btn">Split</button>
+            <button onClick={deleteSelected} className="en-btn">Delete</button>
+            <button onClick={runBeatSync} className="en-btn en-btn-primary">Beat Sync</button>
           </div>
         )}
 
         {tab === "Text" && (
-          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
-            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-              {[
-                { label: "TEXT", color: "#ffffff", font: "impact" as FontStyle },
-                { label: "TEXT", color: "#ffe27a", font: "impact" as FontStyle },
-                { label: "TEXT", color: "#ff8ac4", font: "neon" as FontStyle },
-                { label: "TEXT", color: "#7de08a", font: "modern" as FontStyle },
-              ].map((st, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => { setCapColor(st.color); setCapFont(st.font); }}
-                  style={{ ...tileBtn, color: st.color, fontWeight: 700, border: capColor === st.color ? "2px solid #ffb300" : "none" }}
-                >
-                  {st.label}
-                </button>
-              ))}
-                <button
-                onClick={() => runAiEdit("Listen to the spoken audio and generate accurate timed word-by-word subtitles")}
-                style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}
-              >
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button onClick={() => addTextOverlay()} className="en-btn">Add text</button>
+              <button onClick={() => runAiCommand("Transcribe the spoken audio into timed bold subtitles")} className="en-btn en-btn-primary">
                 Auto Subs
               </button>
-                          <button onClick={() => applyKeyframeMotion("fly-up")} style={tileBtn}>Fly Up</button>
-            <button onClick={() => applyKeyframeMotion("zoom-in")} style={tileBtn}>Zoom Pop</button>
+              {activeText && (
+                <>
+                  <input
+                    value={activeText.t}
+                    onChange={(e) => setTexts((prev) => prev.map((x) => (x.id === activeText.id ? { ...x, t: e.target.value } : x)))}
+                    className="en-input"
+                    style={{ flex: 1, minWidth: 0 }}
+                  />
+                  <button onClick={deleteSelected} className="en-btn">Del</button>
+                </>
+              )}
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
-                value={capText}
-                onChange={(e) => setCapText(e.target.value)}
-                placeholder="Type text on video…"
-                style={{ ...pillInput, flex: 1 }}
-              />
-              <button
-                onClick={() => {
-                  if (!capText.trim() || !duration) return;
-                  pushHistory(project);
-                  setProject({
-                    ...project,
-                    captions: [...project.captions, { id: `c_${Date.now()}`, text: capText.trim(), start: currentTime, end: Math.min(duration, currentTime + 4), x: 0.5, y: 0.5, scale: 1, rotation: 0, font: capFont, color: capColor, bgColor: "#000000", anim: "pop" }],
-                  });
-                  setCapText("");
-                }}
-                style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 18px", cursor: "pointer" }}
-              >
-                Add
-              </button>
-            </div>
+            {activeText && (
+              <>
+                <div style={{ display: "flex", gap: 6 }}>
+                  {(["Font", "Style", "Colour", "Size"] as const).map((st) => (
+                    <button key={st} onClick={() => setTextSubTab(st)} className={`en-btn ${textSubTab === st ? "en-btn-active" : ""}`}>
+                      {st}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 6, overflowX: "auto", alignItems: "center" }}>
+                  {textSubTab === "Font" &&
+                    (Object.keys(FONTS) as Array<keyof typeof FONTS>).map((fn) => (
+                      <button
+                        key={fn}
+                        onClick={() => setTexts((prev) => prev.map((x) => (x.id === activeText.id ? { ...x, f: fn } : x)))}
+                        className={`en-btn ${activeText.f === fn ? "en-btn-active" : ""}`}
+                        style={{ fontFamily: FONTS[fn] }}
+                      >
+                        {fn}
+                      </button>
+                    ))}
+                  {textSubTab === "Style" &&
+                    (Object.keys(STYLES) as Array<keyof typeof STYLES>).map((st) => (
+                      <button
+                        key={st}
+                        onClick={() => setTexts((prev) => prev.map((x) => (x.id === activeText.id ? { ...x, st } : x)))}
+                        className={`en-btn ${activeText.st === st ? "en-btn-active" : ""}`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  {textSubTab === "Colour" &&
+                    ["#ffffff", "#111111", "#ff5a5f", "#ffd166", "#4ade80", "#60a5fa", "#f472b6"].map((col) => (
+                      <button
+                        key={col}
+                        onClick={() => setTexts((prev) => prev.map((x) => (x.id === activeText.id ? { ...x, col } : x)))}
+                        style={{ width: 28, height: 28, borderRadius: "50%", background: col, border: activeText.col === col ? "2px solid #8b93ff" : "1px solid #444", cursor: "pointer" }}
+                      />
+                    ))}
+                  {textSubTab === "Size" && (
+                    <input
+                      type="range"
+                      min={14}
+                      max={72}
+                      value={activeText.size}
+                      onChange={(e) => setTexts((prev) => prev.map((x) => (x.id === activeText.id ? { ...x, size: Number(e.target.value) } : x)))}
+                      style={{ flex: 1, accentColor: "#6e7bff" }}
+                    />
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
 
         {tab === "Adjust" && (
-          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 16px" }}>
-            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-              {[
-                { label: "Brightness", key: "brightness" as const },
-                { label: "Contrast", key: "contrast" as const },
-                { label: "Saturate", key: "saturate" as const },
-                { label: "Zoom", key: "zoom" as const },
-              ].map((item) => (
-                <button
-                  key={item.key}
-                  onClick={() => setAdjustKey(item.key)}
-                  style={{ ...tileBtn, borderRadius: 38, border: adjustKey === item.key ? "2px solid #ffb300" : "none" }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <input
-              type="range"
-              min={adjustKey === "zoom" ? 1 : 50}
-              max={adjustKey === "zoom" ? 2 : 160}
-              step={adjustKey === "zoom" ? 0.05 : 2}
-              value={project.look[adjustKey]}
-              onChange={(e) => setProject({ ...project, look: { ...project.look, [adjustKey]: Number(e.target.value) } })}
-              style={{ margin: "0 20px", accentColor: "#ffb300" }}
-            />
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+              Bright <input type="range" min={40} max={180} value={bright} onChange={(e) => setBright(Number(e.target.value))} style={{ flex: 1, accentColor: "#6e7bff" }} />
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+              Contrast <input type="range" min={40} max={180} value={contrast} onChange={(e) => setContrast(Number(e.target.value))} style={{ flex: 1, accentColor: "#6e7bff" }} />
+            </label>
           </div>
         )}
 
         {tab === "Filter" && (
-          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 16px" }}>
-            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-              {FILTERS.map((f) => (
-                <button
-                  key={f.name}
-                  onClick={() => setProject({ ...project, look: { ...project.look, brightness: f.b, contrast: f.c, saturate: f.s } })}
-                  style={{ ...tileBtn, background: f.bg }}
-                >
-                  {f.name}
-                </button>
-              ))}
-            </div>
+          <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+            {FILTERS.map(([name, val]) => (
+              <button key={name} onClick={() => setFilter(val)} className={`en-btn ${filter === val ? "en-btn-active" : ""}`}>
+                {name}
+              </button>
+            ))}
           </div>
         )}
 
         {tab === "Frame" && (
-          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 16px" }}>
-            <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-              {(["original", "1:1", "16:9", "9:16"] as const).map((shape) => (
-                <button
-                  key={shape}
-                  onClick={() => setProject({ ...project, look: { ...project.look, shape } })}
-                  style={{ ...tileBtn, width: 68, height: 68, border: project.look.shape === shape ? "2px solid #ffb300" : "none" }}
-                >
-                  {shape}
-                </button>
-              ))}
-                          <button
-              onClick={() => {
-                pushHistory(project);
-                setProject({ ...project, look: { ...project.look, removeBg: !project.look.removeBg, bgFill: "#0f172a" } });
-                setStatus(!project.look.removeBg ? "AI Background Removal ON" : "Background restored");
-              }}
-              style={{ ...tileBtn, background: project.look.removeBg ? "#ffb300" : "#333", color: project.look.removeBg ? "#000" : "#fff", fontWeight: 700 }}
-            >
-              {project.look.removeBg ? "BG Off ✓" : "Remove BG"}
-            </button>
-            </div>
+          <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+            {["auto", "9/16", "1/1", "16/9"].map((r) => (
+              <button key={r} onClick={() => setRatio(r)} className={`en-btn ${ratio === r ? "en-btn-active" : ""}`}>
+                {r === "auto" ? "Original" : r.replace("/", ":")}
+              </button>
+            ))}
           </div>
         )}
-                {tab === "AI" && (
-          <div className="en-panel" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 16px" }}>
-                        <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
-              <button onClick={() => runAiEdit("Make a viral 9:16 Short")} style={tileBtn}>Make a Short</button>
-              <button onClick={() => runAiEdit("Add viral captions")} style={tileBtn}>Add captions</button>
-              <button onClick={() => runAiEdit("Do everything to make this viral")} style={tileBtn}>Full Viral</button>
-              <button onClick={() => trackAndApply("blur")} style={tileBtn}>Track Blur</button>
-              <button onClick={() => trackAndApply("crosshair")} style={tileBtn}>Track Target</button>
-              <button onClick={() => trackAndApply("spotlight")} style={tileBtn}>Spotlight</button>
-              <label style={{ ...tileBtn, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", border: refFrames.length ? "2px solid #ffb300" : "none" }}>
-                {refFrames.length ? "Ref Ready ✓" : "+ Style Ref"}
-                <input
-                  type="file"
-                  accept="video/*"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    setStatus("Scanning reference style...");
-                    const rv = document.createElement("video");
-                    rv.src = URL.createObjectURL(f);
-                    rv.muted = true;
-                    rv.playsInline = true;
-                    await new Promise<void>((r) => (rv.onloadedmetadata = () => r()));
-                    const rd = rv.duration || 5;
-                    const c = document.createElement("canvas");
-                    c.width = 160;
-                    c.height = 90;
-                    const ctx = c.getContext("2d");
-                    const list: Array<{ time: number; dataUrl: string }> = [];
-                    for (let i = 0; i < 6; i++) {
-                      const t = Math.min(rd - 0.05, (i + 0.5) * (rd / 6));
-                      rv.currentTime = t;
-                      await new Promise<void>((r) => { rv.onseeked = () => r(); setTimeout(r, 250); });
-                      ctx?.drawImage(rv, 0, 0, c.width, c.height);
-                      list.push({ time: t, dataUrl: c.toDataURL("image/jpeg", 0.6) });
-                    }
-                    setRefFrames(list);
-                    setStatus("Reference loaded! Tap 'Clone Style' or type prompt");
-                  }}
-                  style={{ display: "none" }}
-                />
-              </label>
-              {refFrames.length > 0 && (
-                <button onClick={() => runAiEdit("Edit my first video in the exact same style as the reference video")} style={{ ...tileBtn, background: "#ffb300", color: "#000", fontWeight: 700 }}>
-                  Clone Style
-                </button>
-              )}
+
+        {tab === "AI" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+              <button onClick={() => runAiCommand("Make this viral with punchy captions and cinema look")} className="en-btn en-btn-primary">
+                Full Viral
+              </button>
+              <button onClick={() => runAiCommand("Transcribe spoken words into bold yellow subtitles")} className="en-btn">
+                Auto Subs
+              </button>
+              <button onClick={runAutoScenes} className="en-btn">
+                Auto Scenes
+              </button>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 6 }}>
               <input
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Type your edit…"
-                style={{ ...pillInput, flex: 1 }}
+                placeholder="Ask AI anything…"
+                className="en-input"
+                style={{ flex: 1 }}
               />
-              <button
-                onClick={() => runAiEdit()}
-                disabled={aiLoading}
-                style={{ border: 0, borderRadius: 24, background: "#ffb300", color: "#000", fontWeight: 700, padding: "0 18px", cursor: "pointer" }}
-              >
-                {aiLoading ? "..." : "Go"}
+              <button onClick={() => runAiCommand()} disabled={aiBusy} className="en-btn en-btn-primary">
+                {aiBusy ? "…" : "Go"}
               </button>
             </div>
           </div>
         )}
-
-        {/* Bottom 7 Native Tabs */}
-        <div style={{ display: "flex", justifyContent: "space-around", overflowX: "auto", borderTop: "1px solid #2b2b2b" }}>
-          {[
-            { id: "Trim" as const, icon: <Scissors size={20} /> },
-            { id: "Music" as const, icon: <Music size={20} /> },
-            { id: "Text" as const, icon: <Type size={20} /> },
-            { id: "Adjust" as const, icon: <Sliders size={20} /> },
-            { id: "Filter" as const, icon: <Palette size={20} /> },
-            { id: "Frame" as const, icon: <Maximize2 size={20} /> },
-            { id: "AI" as const, icon: <Sparkles size={20} /> },
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setTab(item.id)}
-              style={{
-                flex: "none",
-                border: 0,
-                background: "none",
-                width: 54,
-                height: 56,
-                fontSize: 12,
-                fontWeight: 600,
-                color: tab === item.id ? "#ffb300" : "#aaa",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-                cursor: "pointer",
-              }}
-            >
-              {item.icon}
-              {item.id}
-            </button>
-          ))}
-        </div>
       </div>
 
-      <video
-        ref={videoRef}
-        onLoadedMetadata={onVideoLoaded}
-        onEnded={stopPlayback}
-        onSeeking={() => { if (recorderRef.current?.state === "recording") recorderRef.current.pause(); }}
-        onSeeked={() => { if (recorderRef.current?.state === "paused") recorderRef.current.resume(); }}
-        playsInline
-        style={{ position: "fixed", width: 2, height: 2, opacity: 0.001, pointerEvents: "none" }}
-      />
-      <audio ref={musicRef} loop style={{ display: "none" }} />
+      <nav style={{ display: "flex", background: "#10121c", borderTop: "1px solid rgba(255,255,255,0.08)", padding: "4px 0" }}>
+        {(["Edit", "Music", "Text", "Adjust", "Filter", "Frame", "AI"] as const).map((item) => (
+          <button
+            key={item}
+            onClick={() => setTab(item)}
+            style={{
+              flex: 1,
+              background: "none",
+              border: 0,
+              padding: "6px 0",
+              fontSize: 11,
+              fontWeight: tab === item ? 700 : 500,
+              color: tab === item ? "#aab0ff" : "#83858f",
+              cursor: "pointer",
+            }}
+          >
+            {item}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
-
-const tileBtn: React.CSSProperties = {
-  flex: "none",
-  border: 0,
-  color: "#fff",
-  fontSize: 13,
-  width: 76,
-  height: 76,
-  borderRadius: 10,
-  background: "#333",
-  cursor: "pointer",
-  padding: 6,
-};
-
-const pillInput: React.CSSProperties = {
-  height: 46,
-  border: 0,
-  borderRadius: 24,
-  background: "#333",
-  color: "#fff",
-  padding: "0 18px",
-  fontSize: 15,
-};
-
-
-        
